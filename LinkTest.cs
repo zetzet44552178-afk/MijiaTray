@@ -36,13 +36,13 @@ static class Mi{
  }
 }
 static class Lamp{
- public static int writes;
+ public static bool mockPower=true; public static int writes;
  public static Dictionary<int,object> sent=new Dictionary<int,object>();
  public static object[] State(int p=0,object v=null){
    if(Wifi.mode==4){Mi.Timeouts++;throw new SocketException(10060);}
    if(Wifi.mode==5)Thread.Sleep(140);
    if(p!=0){writes++;sent[p]=v;}
-   return new object[]{null,true,64,4000};
+   return new object[]{null,mockPower,64,4000};
  }
 }
 class LinkTest {
@@ -182,6 +182,26 @@ partial class Tray{
      await t.Sample(0);
      Require(Yeelight.called&&t.online,"TCP retry even if UDP discovery is blocked");
      RouterStatus.blocked=false;
+     Lamp.mockPower=false;Lamp.sent.Clear();
+     t.online=false;t.Trigger(0);t.timer.Stop();
+     Require(t.manual&&t.WaitingPower(),"Caps D requests reconnect");
+     await t.Sample(4);Require(t.WaitingPower()&&Lamp.sent.Count==0,"retain only power through timeout");
+     await t.Sample(0);Require(Equals(t.pending[1],true),"toggle from actual off");
+     int before=Lamp.writes;
+     await t.Sample(0);await t.Sample(0);
+     Require(Lamp.writes==before+1&&Equals(Lamp.sent[1],true)&&!t.WaitingPower(),"one power command after reconnect");
+     Lamp.mockPower=true;t.online=false;t.Trigger(0);t.timer.Stop();
+     await t.Sample(0);Require(Equals(t.pending[1],false),"read actual on before toggling");
+     await t.Sample(0);
+     t.online=false;t.Trigger(0);t.powerUntil=0;await t.Sample(0);
+     Require(t.pending.Count==0&&!t.WaitingPower(),"expired toggle discarded");
+     t.online=false;t.Trigger(0);t.ResumeLink();await t.Sample(0);
+     Require(t.pending.Count==0&&!t.WaitingPower(),"resume cancels delayed toggle");
+     t.online=true;t.lit=false;Wifi.mode=4;t.Trigger(0);
+     for(int k=0;k<200&&t.busy;k++)await Task.Delay(10);
+     t.timer.Stop();Require(!t.online&&t.WaitingPower(),"unexpected disconnect during toggle");
+     before=Lamp.writes;Lamp.mockPower=true;await t.Sample(0);
+     Require(t.pending.Count==0&&before==Lamp.writes&&!t.WaitingPower(),"lost reply cannot double-toggle");
      if(Environment.GetEnvironmentVariable("TRAY_RENDER_TEST")=="1"){
        t.Settings();t.diagnosing=true;t.DisplayHealth();
        var parent=(StackPanel)t.details.Parent;var area=new StackPanel{Background=t.baseBg,Width=420};

@@ -101,7 +101,7 @@ partial class Tray {
    return e.GetType()==typeof(Exception)&&e.Message.Length<105&&!e.Message.Contains("{")?e.Message:"Ошибка miIO · "+e.GetType().Name;
  }
  void ResumeLink(){
-   epoch++;hold.Stop();pending.Clear();online=false;refreshModel=true;
+   powerOwner=null;epoch++;hold.Stop();pending.Clear();online=false;refreshModel=true;
    phase=cfg.YeelightLan?"Поиск в локальной сети":"Восстановление miIO";reason="Возобновление работы";
    history.Since=DateTime.MinValue;
    PaintState();IconUpdate();Later(900);

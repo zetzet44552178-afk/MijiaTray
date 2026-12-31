@@ -82,7 +82,7 @@ partial class Tray{
  if(hold.Take(ticks.ElapsedMilliseconds,cfg.Repeat,cfg.Boost,cfg.BoostAfter))Trigger(repeating);
  }
  void Trigger(int i){
- if(!online){Later(1);NotifyLight("Нет связи",true);return;}
+ if(!online){if(i==0){ActionKey(0);NotifyLight("Подключение…",true);}else{Later(1);NotifyLight("Нет связи",true);}return;}
  string title=null;
  if(i<5)ActionKey(i);
  else if(i-5<cfg.Modes.Count){var p=cfg.Modes[i-5];title=p.Name;Apply(p);}

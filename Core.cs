@@ -22,7 +22,21 @@ partial class Tray:Window {
  void Later(int ms){
  timer.Stop();timer.Interval=TimeSpan.FromMilliseconds(ms);timer.Start();
  }
+ // Keep only a short-lived power request, never queue offline slider changes.
+ Config powerOwner;
+ long powerUntil;
+ bool? powerGoal;
+ bool WaitingPower(){
+   if(quitting||powerOwner!=cfg||ticks.ElapsedMilliseconds>=powerUntil)powerOwner=null;
+   return powerOwner!=null;
+ }
  void ActionKey(int i){
+ if(i==0&&!quitting){
+   if(!online&&WaitingPower())return;
+   powerOwner=cfg;powerUntil=ticks.ElapsedMilliseconds+15000;
+   powerGoal=online?(bool?)!lit:null;
+   if(!online){Recheck(true);return;}
+ }
  if(!online){Later(1);return;}
  if(i==0)Queue(1,!lit);
  else if(i<3)Queue(2,Limit(br+(i==1?1:-1)*cfg.Step,1,100));
@@ -42,6 +56,7 @@ partial class Tray:Window {
    timer.Stop();
    if(busy){refresh=true;return;}
    busy=true;refresh=false;
+   bool reconnectPower=!online&&WaitingPower();
    var batch=pending;pending=new Dictionary<int,object>();
    var current=cfg;
    string target=current.Host;bool discovered=false;recovery.Result="";
@@ -55,7 +70,7 @@ partial class Tray:Window {
    try{
      var s=await Task.Run(()=>{
        if(requested)Wifi.Force();
-       if(target!="10.10.1.1"&&verify&&batch.Count==0&&fail>=2){
+       if(target!="10.10.1.1"&&verify&&batch.Count==0&&(fail>=2||reconnectPower&&requested)){
          string address="";
          try{address=current.YeelightLan?RouterStatus.Discover(LanStore.Ethernet()):LanStore.CachedAddress();}
          catch(System.Net.Sockets.SocketException){if(!current.YeelightLan)throw;} // TCP can still work without UDP discovery.
@@ -96,9 +111,20 @@ partial class Tray:Window {
      if(!pending.ContainsKey(1))lit=(bool)s[1];
      if(!pending.ContainsKey(2))br=(int)s[2];
      if(!pending.ContainsKey(3))ct=(int)s[3];
+     if(WaitingPower()&&!pending.ContainsKey(1)){
+       if(batch.ContainsKey(1))powerOwner=null;
+       else if(batch.Count==0){
+         // Read actual power first. Retry an absolute target if an earlier reply was lost.
+         bool goal=powerGoal??!lit;
+         powerGoal=goal;
+         if(lit==goal)powerOwner=null;
+         else{pending[1]=goal;lit=goal;}
+       }
+     }
    }catch(Exception e){
      if(generation!=epoch){refresh=true;return;}
      Wifi.Result(false);Mi.Reset();online=false;fail++;pending.Clear();hold.Stop();Array.Clear(wheelRemainder,0,wheelRemainder.Length);
+     if(WaitingPower()&&!reconnectPower){manual=true;refresh=true;}
      reason=Fault(e);
      phase=current.YeelightLan?"Лампа недоступна":Wifi.Status=="Восстановление miIO"?"Лампа недоступна":Wifi.Status;
      if(reason=="Wi-Fi занят другой сетью")phase="Wi-Fi занят";
@@ -108,7 +134,7 @@ partial class Tray:Window {
      if(quitting&&pending.Count==0)Finish();
      else{
        PaintState();IconUpdate();
-       int delay=refresh||pending.Count>0||current!=cfg?1:!online?DelaySeconds(fail)*1000:
+       int delay=refresh||pending.Count>0||current!=cfg?1:!online?(WaitingPower()?1000:DelaySeconds(fail)*1000):
          (IsVisible||options!=null||Wifi.Quality>=0&&Wifi.Quality<55?15000:20000);
        retryAt=DateTime.UtcNow.AddMilliseconds(delay);
        Later(delay);DisplayHealth();

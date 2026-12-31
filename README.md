@@ -1,8 +1,10 @@
-# Mijia Tray · Xiaomi Mijia Monitor Light Bar 1S
+# Mijia Tray · Xiaomi Mijia Monitor Light Bar 1S (MJGJD02YL)
 
-**Сломался, потерялся или не работает пульт от лампы Xiaomi MJGJD02YL?** Управляйте светом с ПК. Нажмите **Caps Lock + D**, чтобы включить лампу, или потяните ползунок в трее, чтобы подобрать яркость и оттенок белого. На совместимой прошивке можно обойтись без Mi Home и китайского аккаунта.
+**Сломался пульт Xiaomi Mijia Monitor Light Bar 1S — что делать?** Если шайба не реагирует, проверьте батарейки и привязку. Если пульт сломан, потерялся или оказался от другой модели, Mijia Tray позволяет управлять лампой из Windows. На совместимой прошивке можно обойтись без Mi Home и китайского аккаунта.
 
-**[Скачать для Windows x64](https://github.com/zetzet44552178-afk/MijiaTray/releases/latest/download/MijiaTray-win-x64.zip)** · [Подключение](#setup) · [Что делать, если нет связи](#help) · [English guide](#english)
+**[Скачать для Windows x64](https://github.com/zetzet44552178-afk/MijiaTray/releases/latest/download/MijiaTray-win-x64.zip)** · [Проверить пульт](https://zetzet44552178-afk.github.io/MijiaTray/#check) · [Подключить лампу](#setup) · [Нет связи](#help)
+
+**Xiaomi Mijia Monitor Light Bar 1S remote not working?** [Here’s what to do if the dial stops responding](https://zetzet44552178-afk.github.io/MijiaTray/en.html). Control power, brightness and color temperature from Windows using the tray icon or hotkeys. The app has a Russian interface. [English setup guide](#english) · [Download ZIP](https://github.com/zetzet44552178-afk/MijiaTray/releases/latest/download/MijiaTray-win-x64.zip)
 
 <p>
   <img src="dark.png" width="46%" alt="Mijia Tray в тёмной теме — яркость, температура и пять профилей">
@@ -16,6 +18,12 @@
 Поэтому я сделал себе пульт для Windows. Теперь я включаю свет с клавиатуры, кручу колёсико мыши над значком в трее и выбираю профиль под игру или чтение. Выкладываю проект для тех, кто оказался в похожей ситуации.
 
 > Проверено на одной **Xiaomi Mijia Monitor Light Bar 1S**, модель **MJGJD02YL**, идентификатор `yeelink.light.lamp22`, прошивка `2.1.7_0020`. Интерфейс на русском. Поддержка других моделей и прошивок не проверена. Приложение заменяет функции пульта на ПК. Оно не чинит физическое колёсико и не связывает пульт первого поколения с 1S.
+
+## Если лампа не реагирует на пульт
+
+1. Сверьте маркировку **MJGJD02YL** на лампе. Проверьте питание и две батарейки AAA в пульте.
+2. Если у вас сменная шайба той же модели 1S, подайте питание на лампу и вставьте батарейки. В течение первой минуты удерживайте колёсико три секунды. При успешной привязке свет пульсирует. [Инструкция для 1S](https://manuals.plus/m/4995f008ac2dedaea8af57518c7cce021b828bb046ea8b39d5565ed1280c1887).
+3. Если шайба сломана или её нет, попробуйте управление с ПК. Для первой привязки нужна доступная сеть настройки лампы. Не сбрасывайте рабочее подключение ради проверки.
 
 <a id="setup"></a>
 ## Как включить лампу без пульта
@@ -56,6 +64,8 @@
 | Выбрать точное значение | Левой кнопкой по значку, затем перетащить ползунок |
 | Настроить сочетания или поставить их на паузу | Правой кнопкой по значку |
 
+**Если связь пропала**, нажмите Caps + D один раз. В течение 15 секунд программа пытается восстановить связь. Она проверит состояние лампы и переключит питание. После тайм-аута нажмите сочетание заново.
+
 Удерживайте Caps Lock вместе с нужной клавишей. По умолчанию через секунду регулировка ускоряется вдвое. Изменение яркости или температуры включает погашенную лампу. Диапазон яркости 1–100%, температуры 2700–6500 К.
 
 Доступны профили «Игры», «Работа», «Вечер», «Ночь» и «Чтение». В настройках можно изменить шаг, переназначить клавиши, задать исключения для игр, включить экранный индикатор, создать профили по времени или приложению.
@@ -94,15 +104,33 @@
 Проверка **Check-LAN.cmd** отдельно обращается к уже настроенной лампе и читает её состояние. На реальном устройстве проверены включение, яркость, температура, ползунки и автовключение с клавиатуры и колёсика. Полный цикл новой версии мастера с заводским сбросом и повторным переходом на роутер не повторялся. Непрерывная работа 24/7 на всех прошивках не гарантируется.
 
 <a id="english"></a>
-## Xiaomi Mijia Monitor Light Bar 1S remote not working?
+## Xiaomi Mijia Monitor Light Bar 1S remote not working? What to do next
 
 My **MJGJD02YL** came with a first-generation **MJGJD01YL** dial that never worked with it. I built Mijia Tray to control the lamp from Windows while gaming. If your remote is broken, missing or incompatible, you can use the keyboard, mouse wheel and tray sliders instead. The physical dial itself remains unpaired.
 
 [Download Mijia Tray for Windows x64](https://github.com/zetzet44552178-afk/MijiaTray/releases/latest/download/MijiaTray-win-x64.zip) or run `verify.cmd` to build and test from source. The UI is in Russian. Tested on `yeelink.light.lamp22` firmware `2.1.7_0020`. No Mi Home account is needed for this setup.
 
+**Before installing** check the lamp's power and fit two fresh AAA batteries. To pair a matching replacement 1S dial, power up the lamp, insert the batteries and hold the dial down for three seconds within the first minute. The light pulses when paired. See the [1S manual](https://manuals.plus/m/4995f008ac2dedaea8af57518c7cce021b828bb046ea8b39d5565ed1280c1887) and [illustrated guide](https://zetzet44552178-afk.github.io/MijiaTray/en.html). If your lamp already works through a router, keep that setup. A new installation cannot bind to an existing device using just its IP address.
+
 1. Extract the archive to a writable folder. Connect the PC to the lamp's temporary `yeelink-light-lamp22_…` setup Wi-Fi. Open **MijiaTray.exe**, click the tray icon and try **Caps + D**.
 2. For router mode, keep the PC connected over Ethernet to one private /24 network and Wi-Fi to the lamp. Exit the tray app and open **RouterSetup.exe**. Use a dedicated 2.4 GHz WPA2 network with a unique password. The setup access point is open, and **anyone who can reach the lamp's Yeelight LAN port can control it without authentication**. Never forward port 55443 to the internet.
 3. Confirm only if you accept that provisioning may change the miIO token and recovery may require a factory reset. The wizard checks LAN control before sending credentials. If discovery fails, enter the lamp's IP from the router and click **Проверить IP**. Relaunch the tray app once verified. Keep the local pairing files private.
 4. **Caps + A/S** dims or brightens. **Caps + Q/W** makes the light warmer or cooler. Hover over the tray icon and scroll for brightness, hold Shift and scroll for temperature, or middle-click to toggle power. Adjusting either slider wakes the light.
+
+If disconnected, press **Caps + D** once. The app retries for up to 15 seconds and checks the actual power state before toggling. The request expires if the lamp stays offline.
+
+### Using the Russian interface
+
+| Label | Meaning |
+| --- | --- |
+| В сети | Online |
+| Яркость | Brightness (1–100%) |
+| Температура света | Color temperature (2700–6500 K) |
+| Игры / Работа / Вечер / Ночь / Чтение | Gaming / Work / Evening / Night / Reading |
+| Настройки → Горячие клавиши | Settings → Hotkeys |
+| Подключение / Диагностика | Connection / Diagnostics |
+| Выход | Exit |
+
+For router mode the PC needs one active private IPv4 Ethernet network with a gateway and subnet mask `255.255.255.0`. Keep `10.10.1.x` for direct setup. The lamp's router IP must not end in `.1`. Its Wi-Fi and the PC must be on the same subnet. Enter the **router's** SSID and password into the wizard. Click **Подключить лампу к роутеру** to request provisioning once. Once the lamp is paired, use `Check-LAN.cmd` to test the connection without changing the light. To update, exit Mijia Tray and replace only the distribution files, preserving your local pairing and settings.
 
 This is an independent project. Compatibility depends on the lamp model, firmware and network. Automatic reconnection cannot guarantee recovery if the firmware disables LAN access and invalidates the miIO token.
