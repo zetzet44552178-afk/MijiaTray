@@ -1,0 +1,163 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Threading;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using Microsoft.Win32;
+using System.Net.NetworkInformation;
+partial class Tray:Window {
+ readonly LanRecovery recovery=new LanRecovery(); Config cfg=new Config();
+ static string file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MijiaTray.json");
+ static JavaScriptSerializer json=new JavaScriptSerializer();
+ bool online,lit,busy,test,closing,loading,refresh,quitting;
+ int br=50,ct=4000,fail;
+ string reason="Подключение…";
+ Dictionary<int,object> pending=new Dictionary<int,object>();
+ DispatcherTimer timer=new DispatcherTimer(),outside=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(32)};
+ static int Limit(int x,int a,int b){return Math.Max(a,Math.Min(x,b));}
+ void Later(int ms){
+ timer.Stop();timer.Interval=TimeSpan.FromMilliseconds(ms);timer.Start();
+ }
+ void ActionKey(int i){
+ if(!online){Later(1);return;}
+ if(i==0)Queue(1,!lit);
+ else if(i<3)Queue(2,Limit(br+(i==1?1:-1)*cfg.Step,1,100));
+ else Queue(3,Limit(ct+(i==3?1:-1)*cfg.Kelvin,2700,6500));
+ }
+ void Queue(int p,object v){
+ if(!online||loading||quitting)return;
+ // Queue power and the latest adjustment together, in that order.
+ if((p==2||p==3)&&!lit){pending[1]=true;lit=true;}
+ if(p==1&&!(bool)v){pending.Remove(2);pending.Remove(3);hold.Stop();}
+ pending[p]=v;
+ if(p==1)lit=(bool)v;if(p==2)br=(int)v;if(p==3)ct=(int)v;
+ PaintState();if(p==1&&!busy)Sync();else if(!timer.IsEnabled||timer.Interval.TotalMilliseconds>90)Later(p==1?1:80);
+ }
+ void Apply(Preset m){if(!lit)Queue(1,true);Queue(2,m.B);Queue(3,m.T);}
+ async void Sync(){
+   timer.Stop();
+   if(busy){refresh=true;return;}
+   busy=true;refresh=false;
+   var batch=pending;pending=new Dictionary<int,object>();
+   var current=cfg;
+   string target=current.Host;bool discovered=false;recovery.Result="";
+   int generation=epoch;
+   bool requested=manual, verify=!online||refreshModel||manual;
+   manual=refreshModel=false;
+   int ms=-1;
+   Mi.Timeouts=0;
+   string previous=Mi.Local;
+   if(!online){phase=current.YeelightLan?"Поиск в локальной сети":"Поиск лампы";PaintState();}
+   try{
+     var s=await Task.Run(()=>{
+       if(requested)Wifi.Force();
+       if(target!="10.10.1.1"&&verify&&batch.Count==0&&fail>=2){
+         string address="";
+         try{address=current.YeelightLan?RouterStatus.Discover(LanStore.Ethernet()):LanStore.CachedAddress();}
+         catch(System.Net.Sockets.SocketException){if(!current.YeelightLan)throw;} // TCP can still work without UDP discovery.
+         discovered=current.YeelightLan&&address!="";if(address!=""&&address!=target)target=address;
+       }
+       string source=Wifi.Prepare(current.Reconnect||requested,target,current.Local,requested);
+       if(source!=previous||Mi.Host!=target){
+         verify=true;
+         if(batch.Count!=0)throw new Exception("IP изменился · команда отменена");
+       }
+       Mi.Host=target;Mi.Local=source;
+       LanStore.Configure(target);
+       var watch=System.Diagnostics.Stopwatch.StartNew();
+       if(current.YeelightLan && target!="10.10.1.1"){firmware="Yeelight LAN";}else if(verify){
+         Mi.Reset();
+         Dispatcher.BeginInvoke(new Action(()=>{if(!online){phase="Восстановление miIO";PaintState();}}));
+         var d=(Dictionary<string,object>)Mi.Call("miIO.info",new object[0])["result"];
+         if(Convert.ToString(d["model"])!="yeelink.light.lamp22")throw new Exception("Другая модель лампы");
+         if(d.ContainsKey("fw_ver"))firmware=Convert.ToString(d["fw_ver"]);
+       }
+       object[] state=null;
+       foreach(int p in new[]{1,2,3}){
+         if(!batch.ContainsKey(p))continue;
+         if(System.Threading.Volatile.Read(ref epoch)!=generation)throw new Exception("Сеть изменилась");
+         state=current.YeelightLan&&target!="10.10.1.1"?Yeelight.State(p,batch[p]):Lamp.State(p,batch[p]);
+       }
+       if(state==null)state=current.YeelightLan&&target!="10.10.1.1"?recovery.Read(current.AutoRestoreLan,fail,discovered,()=>!quitting&&generation==System.Threading.Volatile.Read(ref epoch)&&current==cfg):Lamp.State();
+       ms=(int)watch.ElapsedMilliseconds;
+       return state;
+     });
+     if(generation!=epoch||current!=cfg){refresh=true;return;}
+     if(target!=current.Host||current.Local!=Mi.Local){current.Host=target;current.Local=Mi.Local;
+       if(!test)try{SaveConfig(current);}catch(IOException){}catch(UnauthorizedAccessException){}
+     }
+     Wifi.Result(true);online=true;fail=0;reason="";phase="Подключено";
+     history.Mark(true,Wifi.Associated,false,ms,Mi.Timeouts,(batch.Count==0?"Проверка":"Команда")+(current.YeelightLan?" · Yeelight LAN"+recovery.Result:""));
+     TraceTray("lamp "+s[1]+" "+s[2]+" "+s[3]);
+     if(!pending.ContainsKey(1))lit=(bool)s[1];
+     if(!pending.ContainsKey(2))br=(int)s[2];
+     if(!pending.ContainsKey(3))ct=(int)s[3];
+   }catch(Exception e){
+     if(generation!=epoch){refresh=true;return;}
+     Wifi.Result(false);Mi.Reset();online=false;fail++;pending.Clear();hold.Stop();Array.Clear(wheelRemainder,0,wheelRemainder.Length);
+     reason=Fault(e);
+     phase=current.YeelightLan?"Лампа недоступна":Wifi.Status=="Восстановление miIO"?"Лампа недоступна":Wifi.Status;
+     if(reason=="Wi-Fi занят другой сетью")phase="Wi-Fi занят";
+     history.Mark(false,Wifi.Associated,Wifi.NoWifi,-1,Mi.Timeouts,reason);
+   }finally{
+     busy=false;
+     if(quitting&&pending.Count==0)Finish();
+     else{
+       PaintState();IconUpdate();
+       int delay=refresh||pending.Count>0||current!=cfg?1:!online?DelaySeconds(fail)*1000:
+         (IsVisible||options!=null||Wifi.Quality>=0&&Wifi.Quality<55?15000:20000);
+       retryAt=DateTime.UtcNow.AddMilliseconds(delay);
+       Later(delay);DisplayHealth();
+     }
+   }
+ }
+ void Quit(){quitting=true;if(!busy&&pending.Count==0)Finish();else if(!busy)Sync();}
+ void Finish(){stopReceiver=true;ruleTimer.Stop();timer.Stop();Cleanup();Application.Current.Shutdown();}
+ Tray(bool testing){
+ test=testing;
+ if(!test)cfg=LoadConfig();
+ bool migrate=!cfg.HasReading;Upgrade(cfg);
+ if(!test&&migrate&&File.Exists(file))try{ReadConfig(file);SaveConfig(cfg);}catch{}
+ WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;ShowInTaskbar=false;
+ ShowActivated=false;Topmost=true;Width=368;SizeToContent=SizeToContent.Height;
+ FontFamily=new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;
+ Build();
+ if(test)return;
+ history=new Health(true);NativeStart();Backdrop();SetupRules();
+ timer.Tick+=delegate{Sync();};
+ outside.Tick+=delegate{
+ if(!IsVisible||System.Windows.Input.Mouse.Captured!=null)return;
+ var pt=System.Windows.Forms.Cursor.Position;
+ var q=PointFromScreen(new Point(pt.X,pt.Y));
+ if((q.X<0||q.Y<0||q.X>ActualWidth||q.Y>ActualHeight)&&
+ (GetAsyncKeyState(1)<0||GetAsyncKeyState(2)<0)&&!OverIcon())Dismiss();
+ };
+ Deactivated+=delegate{if(IsVisible)Dismiss();};
+ Closing+=(o,e)=>{if(!quitting){e.Cancel=true;Dismiss();}};
+ Wifi.Subscribe(code=>Dispatcher.BeginInvoke(new Action(()=>{
+   if(cfg.Host!="10.10.1.1")return;
+   if(code==7||code==19){if(!online&&Wifi.NoWifi&&cfg.Reconnect){if(busy)refresh=true;else Later(400);}return;}
+   if(code==21&&(!Wifi.Associated&&!online))return;
+   Changed(code==21);
+ })));
+ NetworkChange.NetworkAddressChanged+=delegate{Dispatcher.BeginInvoke(new Action(()=>Changed(false)));};
+ SystemEvents.UserPreferenceChanged+=delegate{Dispatcher.BeginInvoke(new Action(()=>{if(!quitting&&cfg.Theme==0&&Dark()!=dark){Build();Backdrop();}}));};
+ Later(5);
+ }
+ [STAThread]static void Main(string[] args){
+ if(args.Length==1 && args[0]=="--validate-config"){try{var check=ReadConfig(file);Upgrade(check);Validate(check);Environment.ExitCode=check.YeelightLan?0:2;}catch{Environment.ExitCode=3;}return;}
+ if(args.Length==1 && args[0]=="--check-lan"){Environment.ExitCode=RouterStatus.Check();return;}
+ var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+ if(args.Length==1&&args[0]=="--preview"){try{new Tray(true).Preview();}catch(Exception e){File.WriteAllText("error.txt",e.ToString());}return;}
+ bool first;
+ using(var mutex=new Mutex(true,@"Local\MijiaTray_1S_22",out first)){
+ if(!first)return;
+ if(args.Length==1&&args[0]=="--check-tray")traceEnd=DateTime.UtcNow.AddMinutes(2);
+ var panel=new Tray(false);panel.StartFirstGen();app.Run();GC.KeepAlive(panel);
+ }
+ }
+}

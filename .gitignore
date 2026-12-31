@@ -1,0 +1,27 @@
+# Never publish local lamp identities, user preferences or diagnostics
+*.dpapi*
+*.sha256*
+*.json*
+*.local
+*.txt
+*.log
+*.tsv
+*.csv
+*.flag
+*.new
+*.bak*
+*.tmp
+*.zip
+*.exe*
+*.pdb
+*.user
+*.suo
+.vs/
+bin/
+obj/
+test-*/
+Preview*.png
+Settings*.png
+Indicator.png
+wizard.png
+LinkPreview.png
