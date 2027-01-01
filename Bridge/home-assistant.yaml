@@ -1,0 +1,10 @@
+# Add to configuration.yaml. In secrets.yaml set mijia_header to "Bearer SESSION_KEY".
+rest_command:
+  mijia_tray:
+    url: "http://PC_LAN_IP:18731/lamp"
+    method: POST
+    headers:
+      Authorization: !secret mijia_header
+    content_type: text/plain
+    payload: "{{ command }}"
+# Example action: rest_command.mijia_tray with data: {command: "bright 50"}
