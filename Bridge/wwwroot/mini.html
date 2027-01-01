@@ -1,0 +1,8 @@
+<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=theme-color content="#191c22"><link rel="manifest" href="app.webmanifest"><link rel=stylesheet href="lamp.css"><title>Mijia Tray</title>
+<main><header><span>MIJIA &nbsp; / &nbsp; TRAY</span><button id="lang">EN</button></header>
+<h1 id="state">Лампа</h1><p id="status" role="status"></p>
+<div class="row"><button id="on" data-do=on>Включить</button><button id="off" data-do=off>Выключить</button></div>
+<section><label for="bright"><span id="brightLabel">Яркость</span><output id="valueB">50 %</output></label><input id="bright" type=range min=1 max=100 value=50>
+<label for="ct"><span id="tempLabel">Температура</span><output id="valueT">4000 K</output></label><input id="ct" type=range min=2700 max=6500 step=50 value=4000></section>
+<div class=row><button id="boost" data-do=boost>Яркий свет</button><button id="sleep" data-do="sleep 30">Сон · 30 мин</button></div><div id="profiles"></div><small id="foot"></small></main>
+<script src="https://telegram.org/js/telegram-web-app.js"></script><script src="lamp.js"></script></html>
