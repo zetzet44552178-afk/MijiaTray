@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.Net.Sockets;
 
 internal sealed class Health {
+ static string L(string key){return Tray.L(key);}
  internal class Entry {
    public DateTime At;
    public int Ok,WifiDrop,Ms,Timeouts,Recovery;
@@ -38,7 +39,7 @@ internal sealed class Health {
        if(ok==1){LastOk=t;LastMs=ms;}else LastError=f[6];
        if(rec>=0)LastRecovery=rec;
      }
-   }catch(IOException){StorageError="Журнал занят";}catch(UnauthorizedAccessException){StorageError="Нет доступа к журналу";}
+   }catch(IOException){StorageError=L("Журнал занят");}catch(UnauthorizedAccessException){StorageError=L("Нет доступа к журналу");}
  }
  public void Mark(bool ok,bool associated,bool wifiDown,int ms,int timeouts,string detail){
     var now=DateTime.UtcNow;
@@ -65,7 +66,7 @@ internal sealed class Health {
         lastTrim=now;
       }else File.AppendAllText(PathName,row.Line()+"\r\n",Encoding.UTF8);
       StorageError="";
-    }catch(IOException){StorageError="Журнал занят";}catch(UnauthorizedAccessException){StorageError="Нет доступа к журналу";}
+    }catch(IOException){StorageError=L("Журнал занят");}catch(UnauthorizedAccessException){StorageError=L("Нет доступа к журналу");}
  }
  public string Totals(){
    var window=rows.Where(r=>r.At>=DateTime.UtcNow.AddHours(-24)).ToList();
@@ -75,19 +76,19 @@ internal sealed class Health {
      double dt=(window[i].At-window[i-1].At).TotalSeconds;
      if(dt>0&&dt<=75){measured+=dt;if(window[i-1].Ok==1)passed+=dt;}
    }
-   string coverage=measured>0?((int)(measured/3600)).ToString()+" ч "+((int)(measured/60)%60).ToString("00")+" мин · ≈ "+(100*passed/measured).ToString("F1")+"%":"нет интервалов";
+   string coverage=measured>0?((int)(measured/3600)).ToString()+L(" ч ")+((int)(measured/60)%60).ToString("00")+L(" мин · ≈ ")+(100*passed/measured).ToString("F1")+"%":L("нет интервалов");
    int outages=0;for(int j=1;j<window.Count;j++)if(window[j-1].Ok==1&&window[j].Ok==0)outages++;
    string ratio=window.Count==0?"—":(100.0*good.Count/window.Count).ToString("F1")+"%";
-   return "За последние 24 ч\nУспешные проверки   "+good.Count+" из "+window.Count+"  ·  "+ratio+
-   "\nНаблюдение   "+coverage+"\nПотери связи   "+outages+"\nОбрывы Wi-Fi   "+window.Sum(r=>r.WifiDrop)+"  ·  Тайм-ауты UDP   "+window.Sum(r=>r.Timeouts)+
-   "\nСреднее / максимум   "+(good.Count==0?"—":Math.Round(good.Average(r=>r.Ms))+" / "+good.Max(r=>r.Ms)+" мс")+
+   return L("За последние 24 ч\nУспешные проверки   ")+good.Count+L(" из ")+window.Count+"  ·  "+ratio+
+   L("\nНаблюдение   ")+coverage+L("\nПотери связи   ")+outages+L("\nОбрывы Wi-Fi   ")+window.Sum(r=>r.WifiDrop)+L("  ·  Тайм-ауты UDP   ")+window.Sum(r=>r.Timeouts)+
+   L("\nСреднее / максимум   ")+(good.Count==0?"—":Math.Round(good.Average(r=>r.Ms))+" / "+good.Max(r=>r.Ms)+L(" мс"))+
    (StorageError==""?"":"\n"+StorageError);
  }
 }
 
 partial class Tray {
  Health history;
- string phase="Поиск лампы",firmware="—";
+ string phase=L("Поиск лампы"),firmware="—";
  bool manual,refreshModel=true,diagnosing;
  int epoch;
  DateTime retryAt;
@@ -97,12 +98,13 @@ partial class Tray {
  static int DelaySeconds(int failures){return schedule[Limit(failures-1,0,5)];}
  static string Fault(Exception e){
    var se=e as SocketException;
-   if(se!=null)return se.SocketErrorCode==SocketError.TimedOut?"Нет ответа miIO":"Сеть · "+se.SocketErrorCode;
-   return e.GetType()==typeof(Exception)&&e.Message.Length<105&&!e.Message.Contains("{")?e.Message:"Ошибка miIO · "+e.GetType().Name;
+   if(se!=null)return se.SocketErrorCode==SocketError.TimedOut?L("Нет ответа miIO"):L("Сеть · ")+se.SocketErrorCode;
+   return e.GetType()==typeof(Exception)&&e.Message.Length<105&&!e.Message.Contains("{")?e.Message:L("Ошибка miIO · ")+e.GetType().Name;
  }
  void ResumeLink(){
+     ResetSession();
    powerOwner=null;epoch++;hold.Stop();pending.Clear();online=false;refreshModel=true;
-   phase=cfg.YeelightLan?"Поиск в локальной сети":"Восстановление miIO";reason="Возобновление работы";
+   phase=cfg.YeelightLan?L("Поиск в локальной сети"):L("Восстановление miIO");reason=L("Возобновление работы");
    history.Since=DateTime.MinValue;
    PaintState();IconUpdate();Later(900);
  }
@@ -110,7 +112,7 @@ partial class Tray {
    if(quitting)return;
    if(drop){
      epoch++;pending.Clear();hold.Stop();online=false;refreshModel=true;
-     phase="Поиск лампы";reason="Wi-Fi отключён";
+     phase=L("Поиск лампы");reason=L("Wi-Fi отключён");
      if(history!=null)history.Mark(false,false,true,-1,0,reason);
      PaintState();IconUpdate();
    }
@@ -129,26 +131,26 @@ partial class Tray {
    if(details==null||history==null)return;
    int wait=Math.Max(0,(int)Math.Ceiling((retryAt-DateTime.UtcNow).TotalSeconds));
    var last=history.LastOk==DateTime.MinValue?"—":history.LastOk.ToLocalTime().ToString("dd.MM HH:mm:ss");
-   details.Text="Лампа   "+cfg.Host+"   ·   ПК   "+(Wifi.Address==""?"—":Wifi.Address)+
-     "\nСигнал   "+(Wifi.Quality<0?"—":Wifi.Quality+"%")+"   ·   Ответ   "+(history.LastMs<0?"—":history.LastMs+" мс")+
-     "\nПоследний ответ   "+last+"\nНа связи   "+Elapsed(history.Since)+
-     (cfg.YeelightLan?"\nYeelight LAN   ·   TCP 55443":"\nАвтовозврат Wi-Fi   "+(cfg.Reconnect?"включён":"выключен"))+
-     (!online&&!busy&&wait>0?"   ·   повтор через "+wait+" с":"")+
-     "\nПоследний сбой   "+history.LastError+
-     "\nВосстановление   "+(history.LastRecovery<0?"—":history.LastRecovery+" с")+
+   details.Text=L("Лампа   ")+cfg.Host+L("   ·   ПК   ")+(Wifi.Address==""?"—":Wifi.Address)+
+     L("\nСигнал   ")+(Wifi.Quality<0?"—":Wifi.Quality+"%")+L("   ·   Ответ   ")+(history.LastMs<0?"—":history.LastMs+L(" мс"))+
+     L("\nПоследний ответ   ")+last+L("\nНа связи   ")+Elapsed(history.Since)+
+     (cfg.YeelightLan?"\nYeelight LAN   ·   TCP 55443":L("\nАвтовозврат Wi-Fi   ")+(cfg.Reconnect?L("включён"):L("выключен")))+
+     (!online&&!busy&&wait>0?L("   ·   повтор через ")+wait+L(" с"):"")+
+     L("\nПоследний сбой   ")+history.LastError+
+     L("\nВосстановление   ")+(history.LastRecovery<0?"—":history.LastRecovery+L(" с"))+
      "\n\n"+history.Totals()+
-     (diagnosing?"\n\nДиагностика"+(cfg.YeelightLan?"":"\nПрошивка   "+firmware)+(cfg.YeelightLan?"\nYeelight  ·  TCP 55443   ·   ":"\nmiIO  ·  UDP 54321   ·   ")+(online?"есть ответ":reason)+"\n"+Wifi.LastAction:"");
+     (diagnosing?L("\n\nДиагностика")+(cfg.YeelightLan?"":L("\nПрошивка   ")+firmware)+(cfg.YeelightLan?"\nYeelight  ·  TCP 55443   ·   ":"\nmiIO  ·  UDP 54321   ·   ")+(online?L("есть ответ"):reason)+"\n"+Wifi.LastAction:"");
  }
  void AddConnection(StackPanel pages){
    details=Text("",13,sub);details.TextWrapping=TextWrapping.Wrap;details.Margin=new Thickness(0,5,8,10);
    pages.Children.Add(details);
    var buttons=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
-   buttons.Children.Add(Btn("Переподключить",()=>Recheck(true),"Повторное подключение только к сети лампы"));
-   buttons.Children.Add(Btn("Проверить",()=>Recheck(false)));
-   buttons.Children.Add(Btn("Диагностика",()=>{diagnosing=!diagnosing;DisplayHealth();if(diagnosing)Recheck(false);}));
-   buttons.Children.Add(Btn("Открыть журнал",()=>{
+   buttons.Children.Add(Btn(L("Переподключить"),()=>Recheck(true),L("Повторное подключение только к сети лампы")));
+   buttons.Children.Add(Btn(L("Проверить"),()=>Recheck(false)));
+   buttons.Children.Add(Btn(L("Диагностика"),()=>{diagnosing=!diagnosing;DisplayHealth();if(diagnosing)Recheck(false);}));
+   buttons.Children.Add(Btn(L("Открыть журнал"),()=>{
      try{if(File.Exists(history.PathName))Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"notepad.exe"),"\""+history.PathName+"\""){UseShellExecute=false});}
-     catch{connection.Text="Журнал рядом с программой · connection.tsv";}
+     catch{connection.Text=L("Журнал рядом с программой · connection.tsv");}
    }));
    foreach(Button b in buttons.Children)b.Margin=new Thickness(2);
    pages.Children.Add(buttons);DisplayHealth();

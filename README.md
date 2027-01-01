@@ -1,15 +1,17 @@
-# Mijia Tray · Xiaomi Mijia Monitor Light Bar 1S (MJGJD02YL)
+# Mijia Tray 2.0 · Xiaomi Mijia Monitor Light Bar 1S (MJGJD02YL)
 
 **Сломался пульт Xiaomi Mijia Monitor Light Bar 1S — что делать?** Если шайба не реагирует, проверьте батарейки и привязку. Если пульт сломан, потерялся или оказался от другой модели, Mijia Tray позволяет управлять лампой из Windows. На совместимой прошивке можно обойтись без Mi Home и китайского аккаунта.
 
 **[Скачать для Windows x64](https://github.com/zetzet44552178-afk/MijiaTray/releases/latest/download/MijiaTray-win-x64.zip)** · [Проверить пульт](https://zetzet44552178-afk.github.io/MijiaTray/#check) · [Подключить лампу](#setup) · [Нет связи](#help)
 
-**Xiaomi Mijia Monitor Light Bar 1S remote not working?** [Here’s what to do if the dial stops responding](https://zetzet44552178-afk.github.io/MijiaTray/en.html). Control power, brightness and color temperature from Windows using the tray icon or hotkeys. The app has a Russian interface. [English setup guide](#english) · [Download ZIP](https://github.com/zetzet44552178-afk/MijiaTray/releases/latest/download/MijiaTray-win-x64.zip)
+**Xiaomi Mijia Monitor Light Bar 1S remote not working?** [Here’s what to do if the dial stops responding](https://zetzet44552178-afk.github.io/MijiaTray/en.html). Control power, brightness and color temperature from Windows using the tray icon or hotkeys. The tray UI supports Russian and English. [English setup guide](#english) · [Download ZIP](https://github.com/zetzet44552178-afk/MijiaTray/releases/latest/download/MijiaTray-win-x64.zip)
 
 <p>
   <img src="dark.png" width="46%" alt="Mijia Tray в тёмной теме — яркость, температура и пять профилей">
   <img src="light.png" width="46%" alt="Светлая тема панели управления лампой Xiaomi 1S">
 </p>
+
+**Обновление с 1.x.** Выйдите из приложения, сохраните копию папки и распакуйте ZIP поверх неё. Не удаляйте MijiaTray.json и файлы привязки. Сборка без цифровой подписи. Для дополнительных функций Bridge нужен ASP.NET Core Runtime 11 x64.
 
 ## Почему я сделал Mijia Tray
 
@@ -17,7 +19,7 @@
 
 Поэтому я сделал себе пульт для Windows. Теперь я включаю свет с клавиатуры, кручу колёсико мыши над значком в трее и выбираю профиль под игру или чтение. Выкладываю проект для тех, кто оказался в похожей ситуации.
 
-> Проверено на одной **Xiaomi Mijia Monitor Light Bar 1S**, модель **MJGJD02YL**, идентификатор `yeelink.light.lamp22`, прошивка `2.1.7_0020`. Интерфейс на русском. Поддержка других моделей и прошивок не проверена. Приложение заменяет функции пульта на ПК. Оно не чинит физическое колёсико и не связывает пульт первого поколения с 1S.
+> Проверено на одной **Xiaomi Mijia Monitor Light Bar 1S**, модель **MJGJD02YL**, идентификатор `yeelink.light.lamp22`, прошивка `2.1.7_0020`. Панель доступна на русском и английском языках. Поддержка других моделей и прошивок не проверена. Приложение заменяет функции пульта на ПК. Оно не чинит физическое колёсико и не связывает пульт первого поколения с 1S.
 
 ## Если лампа не реагирует на пульт
 
@@ -52,6 +54,58 @@
 5. Закройте мастер и снова запустите **MijiaTray.exe**. Проверьте значок и яркость. Wi-Fi компьютера для повседневной работы через Ethernet больше не нужен.
 
 **При обновлении** выйдите из программы и замените только файлы из архива. Сохраните местные настройки и файлы привязки в прежней папке под той же учётной записью Windows.
+
+## Mijia Tray 2.0
+
+Вкладка **Поле** управляет двумя параметрами одним движением. Выше — ярче, правее — холоднее. Значок булавки закрепляет панель поверх окон. Правый клик на значке в трее открывает таймер и команды.
+
+![Двухмерное поле](Field.png)
+
+- **Основные** переключает язык панели. Имена собственных профилей, некоторые системные сообщения и мастер настройки сети могут оставаться на русском.
+- **Сценарии** включает блокировку и выключение с Windows, перерывы, кино, подстройку к экрану, будильник, солнечное время и суточный график. По умолчанию новые автоматизации выключены. Будильнику нужен работающий ПК. Отключение при выходе зависит от доступности сети во время завершения Windows.
+- **Профили** позволяет дублировать профиль и менять значок. Плавность в миллисекундах работает для совместимых устройств Yeelight LAN. Переходы по яркости и температуре выполняются последовательно.
+- **Быстрый доступ** задаёт пять латинских букв в порядке отмены, избранного, временного света, сохранения и шайбы. Подсказки показывают заводские комбинации.
+- **Устройства** показывает статистику с момента установки и даёт управление дополнительными лампами по IP. Мощность по умолчанию условно равна 5 Вт, задайте паспортное значение. Время и энергия оценочные.
+- **Автоматизация** позволяет отложить AFK на 30 минут. Распознавание игр проверяет путь активного EXE в распространённых папках. Для других игр используйте ручной список.
+
+[Телефон, Telegram, Home Assistant, CLI и восстановление](GUIDE.md)
+
+## Управление в версии 1.2.0
+
+| Жест | Результат |
+| --- | --- |
+| Caps + D | Питание с переподключением. Удержание не запускает других команд |
+| Caps + колёсико | Яркость, с Shift — температура |
+| Caps + Shift + A / S | Шаг яркости 1 % |
+| Caps + Shift + Q / W или Z / X | Шаг температуры 50 К |
+| Caps + C | Отменить текущее или последнее изменение. Пока Caps удерживается, серия команд отменяется целиком |
+| Caps + V | Чередовать два любимых профиля. В «Быстром доступе» можно дополнительно включить двойной Caps |
+| Caps + F | Сохранить новые уровни в списке профилей. Переименовать их можно в настройках |
+| Caps + T | Временный максимум на 30 секунд. Повтор возвращает свет сразу. Ручная правка отменяет возврат |
+| Caps + E | Открыть или закрыть шайбу на основном мониторе |
+
+На шайбе нажмите для питания, крутите колесо для яркости. Чтобы поменять оттенок, удерживайте левую кнопку при прокрутке. Таймер сна на 15–90 минут доступен по правому клику на значке.
+
+![Шайба](Dial.png)
+
+- **Быстрый доступ** управляет новыми сочетаниями, парой любимых профилей, временем подсветки и границами яркости. Пользовательские привязки имеют приоритет. Перехват колеса действует только при удержании Caps. Игры с прямым вводом могут получить событие параллельно.
+- **Программы** связывает профили с именами EXE. Включите режим активного окна и введите имя файла возле профиля. На иллюстрации приведён пример. Обычное расписание включать не требуется. После ручной правки приложение оставит свет в покое до смены окна.
+- **Внешний вид** позволяет удерживать индикатор на экране до отпускания Caps и делать его компактнее в игре. Если выбрано скрытие на полном экране, оно имеет приоритет. Показ поверх эксклюзивного полноэкранного режима не гарантируется.
+- **Автоматизация** учитывает воспроизведение, видимое через медиасеансы Windows, и активность XInput, если включена соответствующая опция. Не все плееры и контроллеры сообщают о ней. Ввод во время предупреждения «Я здесь» перезапускает отсчёт.
+- При желании включите подстройку оттенка от 2700 до 5000 К вместе с яркостью, ограничение ночного включения до 15 % или подсказки по времени. «Мои привычки по часам» хранит только локальные сводные данные и последнее значение за час. После семи дней с ручными настройками в один и тот же час в «Профилях» появится предложение. Оно не применяется автоматически.
+
+![Пример настройки программ](Apps.png)
+
+## Свет в течение дня · 1.1.0
+
+В **Настройки → Автоматизация** каждый переключатель работает отдельно. В новой установке автоматические режимы выключены.
+
+- **Мой свет** запоминает последнюю подтверждённую ручную яркость и температуру. Кнопка в панели возвращает их после автоматических изменений.
+- **Игровой режим** выбирает первый профиль, пока на переднем плане игра из списка EXE. Сворачивание возвращает прежний свет. Ручная правка имеет приоритет до смены окна.
+- **Тёплый вечер** с 20 до 22 часов снижает температуру до 3000 К, сохраняя яркость. Более тёплый свет остаётся без изменений. В 7 утра возвращается прежний оттенок, если вечером свет не меняли вручную.
+- **AFK** отсчитывает от 10 до 720 минут без ввода в Windows. По умолчанию 90 минут. Активная игра из списка или полноэкранное окно на основном экране откладывает отсчёт. Просмотр видео в окне и геймпад могут не считаться вводом. Приглушение и возврат света включаются отдельно. Вручную выключенная лампа останется выключенной.
+
+В **Настройки → Внешний вид** настраивается индикатор основного экрана. Вторая шкала показывает оттенок от тёплого до холодного.
 
 ## Управление одной рукой
 
@@ -93,6 +147,10 @@
 <a id="build"></a>
 ## Сборка и тесты
 
+Для необязательного модуля Bridge нужен .NET 11 SDK. Из папки проекта выполните `dotnet restore Bridge --locked-mode`, затем `dotnet publish Bridge -c Release --no-restore -o dist/Bridge`. Поместите папку Bridge рядом с MijiaTray.exe. Для тестов модуля служат `MijiaBridge.exe self-test` и `MijiaBridge.exe test-web`. Второй тест требует запущенную панель.
+
+## Основной модуль
+
 В Windows x64 распакуйте исходный код и запустите из папки проекта в PowerShell
 
 ```powershell
@@ -104,11 +162,25 @@
 Проверка **Check-LAN.cmd** отдельно обращается к уже настроенной лампе и читает её состояние. На реальном устройстве проверены включение, яркость, температура, ползунки и автовключение с клавиатуры и колёсика. Полный цикл новой версии мастера с заводским сбросом и повторным переходом на роутер не повторялся. Непрерывная работа 24/7 на всех прошивках не гарантируется.
 
 <a id="english"></a>
+
+## Mijia Tray 2.0 for Windows
+
+[English website](https://zetzet44552178-afk.github.io/MijiaTray/en.html) · [Download for Windows x64](https://github.com/zetzet44552178-afk/MijiaTray/releases/latest/download/MijiaTray-win-x64.zip) · [Phone remote and integrations](GUIDE.en.md)
+
+<img src="English.png" width="310" alt="Mijia Tray 2.0 virtual dial in English">
+
+**Pad** lets you drag up to brighten and right to cool the light. Pin the panel to keep it visible. Use **Applications** for foreground profiles, **Routines** for daily schedules, and **Devices** for usage estimates and additional compatible LAN lamps. The optional Bridge includes CLI, browser controls, Telegram and a Home Assistant example. It requires ASP.NET Core Runtime 11 x64. These integrations require separate setup.
+
+If upgrading, quit the tray app and back up your installation folder. Extract the full ZIP over the old files. Keep your local pairing files and MijiaTray.json. The build is unsigned.
+
+**1.2.0** brings a virtual dial (Caps + E), Caps + mouse wheel for brightness, Shift for temperature, and fine steps with Caps + Shift plus A/S or Q/W. Hold Caps for multiple edits, then use Caps + C to undo them together. Caps + V switches favorites, Caps + F saves a profile and Caps + T temporarily boosts brightness. Foreground EXE profiles are under Программы. Optional media-aware idle protection uses Windows playback status and XInput. Direct input games may still receive wheel events.
+
+**1.1.0** adds a two-scale indicator on the primary display. Under Настройки → Автоматизация, Мой свет recalls the last manual levels, Игровой режим follows foreground games listed by executable name, Тёплый вечер gradually warms the light from 8 to 10 pm, and AFK turns it off after a configurable idle period. Automatic modes are optional. Windowed video and controller input may count as idle.
 ## Xiaomi Mijia Monitor Light Bar 1S remote not working? What to do next
 
 My **MJGJD02YL** came with a first-generation **MJGJD01YL** dial that never worked with it. I built Mijia Tray to control the lamp from Windows while gaming. If your remote is broken, missing or incompatible, you can use the keyboard, mouse wheel and tray sliders instead. The physical dial itself remains unpaired.
 
-[Download Mijia Tray for Windows x64](https://github.com/zetzet44552178-afk/MijiaTray/releases/latest/download/MijiaTray-win-x64.zip) or run `verify.cmd` to build and test from source. The UI is in Russian. Tested on `yeelink.light.lamp22` firmware `2.1.7_0020`. No Mi Home account is needed for this setup.
+[Download Mijia Tray for Windows x64](https://github.com/zetzet44552178-afk/MijiaTray/releases/latest/download/MijiaTray-win-x64.zip) or run `verify.cmd` to build and test from source. To switch languages, open **Настройки → Основные**, enable **English interface**, then select **Сохранить**. The setup wizard and some diagnostics are in Russian. Tested on `yeelink.light.lamp22` firmware `2.1.7_0020`. No Mi Home account is needed for this setup.
 
 **Before installing** check the lamp's power and fit two fresh AAA batteries. To pair a matching replacement 1S dial, power up the lamp, insert the batteries and hold the dial down for three seconds within the first minute. The light pulses when paired. See the [1S manual](https://manuals.plus/m/4995f008ac2dedaea8af57518c7cce021b828bb046ea8b39d5565ed1280c1887) and [illustrated guide](https://zetzet44552178-afk.github.io/MijiaTray/en.html). If your lamp already works through a router, keep that setup. A new installation cannot bind to an existing device using just its IP address.
 
@@ -119,7 +191,7 @@ My **MJGJD02YL** came with a first-generation **MJGJD01YL** dial that never work
 
 If disconnected, press **Caps + D** once. The app retries for up to 15 seconds and checks the actual power state before toggling. The request expires if the lamp stays offline.
 
-### Using the Russian interface
+### Russian labels you may see during setup
 
 | Label | Meaning |
 | --- | --- |

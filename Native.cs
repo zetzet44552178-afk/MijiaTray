@@ -37,9 +37,9 @@ partial class Tray {
  IntPtr hwnd;
  Notify note;
  int restart;
- readonly int[] wheelRemainder=new int[4];
- void Wheel(int amount,bool temperature,bool tray){
- int i=(tray?2:0)+(temperature?1:0);
+ readonly int[] wheelRemainder=new int[6];
+ void Wheel(int amount,bool temperature,bool tray,bool caps=false){
+ int i=(caps?4:tray?2:0)+(temperature?1:0);
  int sum=wheelRemainder[i]+amount;
  wheelRemainder[i]=sum%120;
  int steps=sum/120;
@@ -86,15 +86,15 @@ partial class Tray {
  }
  void IconUpdate(){
  if(hwnd==IntPtr.Zero||test)return;
- string tip="Mijia 1S · "+(!online?phase:lit?br+"% · "+ct+" К":"Выключена");
+ string tip="Mijia 1S · "+(!online?phase:lit?br+"% · "+ct+L(" К"):L("Выключена"));
  if(added&&note.tip==tip)return;note.tip=tip;
  using(var b=new Bitmap(64,64))
  using(var g=Graphics.FromImage(b))
- using(var pen=new Pen(!online?Color.Salmon:lit?Color.FromArgb(255,199,92):Color.Silver,8)){
+ using(var pen=new Pen(!online?Color.Salmon:lit?(ct<3500?Color.Orange:ct>4800?Color.LightSkyBlue:Color.Wheat):Color.Silver,8)){
  g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
  pen.StartCap=pen.EndCap=System.Drawing.Drawing2D.LineCap.Round;
  g.FillEllipse(Brushes.MidnightBlue,0,0,64,64);
- g.DrawLine(pen,11,20,53,20);pen.Width=5;
+ if(online&&lit)g.DrawArc(pen,5,5,53,53,-90,3.6f*br);g.DrawLine(pen,11,20,53,20);pen.Width=5;
  if(online&&lit){g.DrawLine(pen,20,32,14,44);g.DrawLine(pen,32,32,32,49);g.DrawLine(pen,44,32,50,44);}
  else g.DrawLine(pen,22,39,42,39);
  note.icon=b.GetHicon();
@@ -105,7 +105,7 @@ partial class Tray {
  capsTimer.Stop();EndChord(false);
  for(int i=0;i<5;i++)UnregisterHotKey(hwnd,81+i);
  string err="";if(paused)return "";
- if(cfg.ProfileKeys||Array.Exists(cfg.Extra,x=>x!=0)||Array.Exists(cfg.Keys,x=>(x&CapsFlag)!=0))capsTimer.Start();
+ if(cfg.CapsWheel||cfg.DoubleCaps||cfg.Shortcuts||cfg.ProfileKeys||Array.Exists(cfg.Extra,x=>x!=0)||Array.Exists(cfg.Keys,x=>(x&CapsFlag)!=0))capsTimer.Start();
  for(int i=0;i<5;i++){
  int k=cfg.Keys[i];
  if(k!=0&&(k&CapsFlag)==0&&!RegisterHotKey(hwnd,81+i,0x4000|(k>>8),k&255))err+=" "+KeyName(k);
@@ -125,7 +125,7 @@ partial class Tray {
  case 0x208:TraceTray("middle");ActionKey(0);NotifyLight(null,false);break;
  case 0x205:MenuShow();break;
  }}
- if(msg==255&&watch){
+ if(msg==255&&watch&&wheelHook==IntPtr.Zero){
  uint size=64;byte[] data=new byte[64];
  uint length=GetRawInputData(l,0x10000003,data,ref size,24);
  if(length>=32&&length<=64&&(BitConverter.ToUInt16(data,28)&1024)!=0&&OverIcon()){

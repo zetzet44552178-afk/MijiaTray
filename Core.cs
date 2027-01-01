@@ -33,30 +33,48 @@ partial class Tray:Window {
  void ActionKey(int i){
  if(i==0&&!quitting){
    if(!online&&WaitingPower())return;
+   if(!online)Manual();
    powerOwner=cfg;powerUntil=ticks.ElapsedMilliseconds+15000;
    powerGoal=online?(bool?)!lit:null;
    if(!online){Recheck(true);return;}
  }
  if(!online){Later(1);return;}
  if(i==0)Queue(1,!lit);
- else if(i<3)Queue(2,Limit(br+(i==1?1:-1)*cfg.Step,1,100));
- else Queue(3,Limit(ct+(i==3?1:-1)*cfg.Kelvin,2700,6500));
+ else if(i<3)Queue(2,Limit(br+(i==1?1:-1)*BStep,1,100));
+ else Queue(3,Limit(ct+(i==3?1:-1)*KStep,2700,6500));
  }
  void Queue(int p,object v){
  if(!online||loading||quitting)return;
+ if(!automatic){
+   Record();Manual();
+   if(p==2||p==3)rememberPending=true;
+   if(p==1&&!(bool)v)sleepEnd=0;
+ }
+ if(p==2)v=Limit((int)v,Low,High);
+ if(p==2&&!automatic&&!exact&&cfg.WarmDim){
+   ct=Tone((int)v);pending[3]=ct;
+ }
+ if(p==1&&(bool)v&&!lit&&!automatic){
+   int level=Limit(cfg.NightGuard&&NightHour(DateTime.Now.Hour)?Math.Min(15,br):br,Low,High);
+   if(level!=br){br=level;pending[2]=br;}
+ }
  // Queue power and the latest adjustment together, in that order.
- if((p==2||p==3)&&!lit){pending[1]=true;lit=true;}
+ if((p==2||p==3)&&!lit){
+   pending[1]=true;lit=true;powerOwner=null;
+   if(p==3&&br!=Limit(br,Low,High)){br=Limit(br,Low,High);pending[2]=br;}
+ }
  if(p==1&&!(bool)v){pending.Remove(2);pending.Remove(3);hold.Stop();}
  pending[p]=v;
  if(p==1)lit=(bool)v;if(p==2)br=(int)v;if(p==3)ct=(int)v;
  PaintState();if(p==1&&!busy)Sync();else if(!timer.IsEnabled||timer.Interval.TotalMilliseconds>90)Later(p==1?1:80);
  }
- void Apply(Preset m){if(!lit)Queue(1,true);Queue(2,m.B);Queue(3,m.T);}
+ void Apply(Preset m){fadeNext=m.Fade;exact=true;try{Queue(2,m.B);Queue(3,m.T);}finally{exact=false;}}
  async void Sync(){
    timer.Stop();
    if(busy){refresh=true;return;}
    busy=true;refresh=false;
    bool reconnectPower=!online&&WaitingPower();
+   int transition=fadeNext>0?fadeNext:pending.ContainsKey(1)?cfg.Fade:0;fadeNext=0;
    var batch=pending;pending=new Dictionary<int,object>();
    var current=cfg;
    string target=current.Host;bool discovered=false;recovery.Result="";
@@ -95,7 +113,7 @@ partial class Tray:Window {
        foreach(int p in new[]{1,2,3}){
          if(!batch.ContainsKey(p))continue;
          if(System.Threading.Volatile.Read(ref epoch)!=generation)throw new Exception("Сеть изменилась");
-         state=current.YeelightLan&&target!="10.10.1.1"?Yeelight.State(p,batch[p]):Lamp.State(p,batch[p]);
+         state=current.YeelightLan&&target!="10.10.1.1"?Yeelight.State(p,batch[p],transition):Lamp.State(p,batch[p]);
        }
        if(state==null)state=current.YeelightLan&&target!="10.10.1.1"?recovery.Read(current.AutoRestoreLan,fail,discovered,()=>!quitting&&generation==System.Threading.Volatile.Read(ref epoch)&&current==cfg):Lamp.State();
        ms=(int)watch.ElapsedMilliseconds;
@@ -111,6 +129,8 @@ partial class Tray:Window {
      if(!pending.ContainsKey(1))lit=(bool)s[1];
      if(!pending.ContainsKey(2))br=(int)s[2];
      if(!pending.ContainsKey(3))ct=(int)s[3];
+     if(afterOff&&pending.Count==0){afterOff=false;pending[1]=false;lit=false;}
+     Stat(true);ConfirmManual();
      if(WaitingPower()&&!pending.ContainsKey(1)){
        if(batch.ContainsKey(1))powerOwner=null;
        else if(batch.Count==0){
@@ -118,14 +138,20 @@ partial class Tray:Window {
          bool goal=powerGoal??!lit;
          powerGoal=goal;
          if(lit==goal)powerOwner=null;
-         else{pending[1]=goal;lit=goal;}
+         else{
+           if(goal){
+             int level=Limit(cfg.NightGuard&&NightHour(DateTime.Now.Hour)?Math.Min(15,br):br,Low,High);
+             if(level!=br){pending[2]=level;br=level;}
+           }
+           pending[1]=goal;lit=goal;
+         }
        }
      }
    }catch(Exception e){
      if(generation!=epoch){refresh=true;return;}
-     Wifi.Result(false);Mi.Reset();online=false;fail++;pending.Clear();hold.Stop();Array.Clear(wheelRemainder,0,wheelRemainder.Length);
+     afterOff=false;rememberPending=false;Wifi.Result(false);Mi.Reset();online=false;fail++;pending.Clear();hold.Stop();Array.Clear(wheelRemainder,0,wheelRemainder.Length);
      if(WaitingPower()&&!reconnectPower){manual=true;refresh=true;}
-     reason=Fault(e);
+     Stat(false);reason=Fault(e);
      phase=current.YeelightLan?"Лампа недоступна":Wifi.Status=="Восстановление miIO"?"Лампа недоступна":Wifi.Status;
      if(reason=="Wi-Fi занят другой сетью")phase="Wi-Fi занят";
      history.Mark(false,Wifi.Associated,Wifi.NoWifi,-1,Mi.Timeouts,reason);
@@ -142,7 +168,7 @@ partial class Tray:Window {
    }
  }
  void Quit(){quitting=true;if(!busy&&pending.Count==0)Finish();else if(!busy)Sync();}
- void Finish(){stopReceiver=true;ruleTimer.Stop();timer.Stop();Cleanup();Application.Current.Shutdown();}
+ void Finish(){countdown.Stop();if(saveManual.IsEnabled)StoreManual();stopReceiver=true;ruleTimer.Stop();timer.Stop();Cleanup();Application.Current.Shutdown();}
  Tray(bool testing){
  test=testing;
  if(!test)cfg=LoadConfig();
@@ -153,16 +179,23 @@ partial class Tray:Window {
  FontFamily=new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;
  Build();
  if(test)return;
- history=new Health(true);NativeStart();Backdrop();SetupRules();
+ countdown.Tick+=delegate{Countdown(ticks.ElapsedMilliseconds);};countdown.Start();
+ saveManual.Tick+=delegate{StoreManual();};history=new Health(true);NativeStart();Listen();StartPlus();Backdrop();day.LastActive=ticks.ElapsedMilliseconds;SetupRules();
  timer.Tick+=delegate{Sync();};
  outside.Tick+=delegate{
- if(!IsVisible||System.Windows.Input.Mouse.Captured!=null)return;
+ if(!IsVisible||pinned||System.Windows.Input.Mouse.Captured!=null)return;
  var pt=System.Windows.Forms.Cursor.Position;
  var q=PointFromScreen(new Point(pt.X,pt.Y));
  if((q.X<0||q.Y<0||q.X>ActualWidth||q.Y>ActualHeight)&&
  (GetAsyncKeyState(1)<0||GetAsyncKeyState(2)<0)&&!OverIcon())Dismiss();
  };
- Deactivated+=delegate{if(IsVisible)Dismiss();};
+ SizeChanged+=delegate{
+   if(!IsVisible||hwnd==IntPtr.Zero)return;
+   Box pos;if(!GetWindowRect(hwnd,out pos))return;
+   var area=System.Windows.Forms.Screen.FromHandle(hwnd).WorkingArea;
+   if(pos.b>area.Bottom-10)SetWindowPos(hwnd,IntPtr.Zero,pos.l,Math.Max(area.Top+10,area.Bottom-10-(pos.b-pos.t)),0,0,0x15);
+ };
+ Deactivated+=delegate{if(IsVisible&&!pinned)Dismiss();};
  Closing+=(o,e)=>{if(!quitting){e.Cancel=true;Dismiss();}};
  Wifi.Subscribe(code=>Dispatcher.BeginInvoke(new Action(()=>{
    if(cfg.Host!="10.10.1.1")return;

@@ -25,3 +25,6 @@ Settings*.png
 Indicator.png
 wizard.png
 LinkPreview.png
+
+!Bridge/NOTICE.txt
+!Bridge/packages.lock.json

@@ -31,10 +31,10 @@ internal static class Yeelight {
    }
    throw new TimeoutException();
  }
- internal static object[] State(int p=0,object val=null){
+ internal static object[] State(int p=0,object val=null,int fade=0){
    string ip=Mi.Host,local=Mi.Local;
    if(!LanStore.Allowed(ip,local)||local!=HomeNetwork.Source(ip))throw new InvalidOperationException();
-   return Exchange(ip,local,p,val,false);
+   return Exchange(ip,local,p,val,false,fade);
  }
  // Read-only probe on the lamp's setup network before sending router credentials.
  internal static object[] ProbeSetup(){
@@ -42,22 +42,29 @@ internal static class Yeelight {
        throw new InvalidOperationException();
    return Exchange(Mi.Host,Mi.Local,0,null,true);
  }
- static object[] Exchange(string ip,string local,int p,object val,bool setup){
+ internal static object[] Peer(string address,int p,object value){
+   string source=HomeNetwork.Source(address);
+   if(!LanStore.Allowed(address,source)||address==Mi.Host)throw new InvalidOperationException();
+   return Exchange(address,source,p,value,false,0,true);
+ }
+ static object[] Exchange(string ip,string local,int p,object val,bool setup,int fade=0,bool peer=false){
    using(var t=new TcpClient(new IPEndPoint(IPAddress.Parse(local),0))){
      try {var connect=t.BeginConnect(ip,55443,null,null);
      using(var handle=connect.AsyncWaitHandle){if(!handle.WaitOne(1800))throw new TimeoutException();}
      t.EndConnect(connect);}catch(TimeoutException){throw new PortUnavailable();}catch(SocketException ex){if(ex.SocketErrorCode==SocketError.ConnectionRefused||ex.SocketErrorCode==SocketError.TimedOut)throw new PortUnavailable();throw;}
-     if(setup?p!=0:LanStore.CachedAddress()!=ip)throw new Exception("Адрес лампы не подтверждён");
+     if(setup?p!=0:!peer&&LanStore.CachedAddress()!=ip)throw new Exception("Адрес лампы не подтверждён");
      t.NoDelay=true;t.ReceiveTimeout=t.SendTimeout=1500;
      using(var s=t.GetStream()){
+       if(peer)Parse(Call(s,5,"get_prop","power","bright","ct"));
        if(p!=0){
          string method=p==1?"set_power":p==2?"set_bright":p==3?"set_ct_abx":null;
          if(method==null)throw new ArgumentException();
          object v=p==1?((bool)val?"on":"off"):val;
-         var ack=Call(s,1,method,v,"sudden",0);
+         var ack=Call(s,1,method,v,fade>0?"smooth":"sudden",fade);
          if(ack.Count!=1||!"ok".Equals(ack[0]))throw new InvalidDataException();
 
        }
+       if(fade>0)System.Threading.Thread.Sleep(fade);
        var state=Parse(Call(s,2,"get_prop","power","bright","ct"));
        if(p!=0&&!object.Equals(state[p],val)){
          System.Threading.Thread.Sleep(85);

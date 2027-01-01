@@ -36,12 +36,18 @@ static class Mi{
  }
 }
 static class Lamp{
- public static bool mockPower=true; public static int writes;
+ public static bool track;public static int trackedB,trackedT;public static bool mockPower=true; public static int writes;
  public static Dictionary<int,object> sent=new Dictionary<int,object>();
  public static object[] State(int p=0,object v=null){
    if(Wifi.mode==4){Mi.Timeouts++;throw new SocketException(10060);}
    if(Wifi.mode==5)Thread.Sleep(140);
    if(p!=0){writes++;sent[p]=v;}
+   if(track){
+     if(p==1)mockPower=(bool)v;
+     if(p==2)trackedB=(int)v;
+     if(p==3)trackedT=(int)v;
+     return new object[]{null,mockPower,trackedB,trackedT};
+   }
    return new object[]{null,mockPower,64,4000};
  }
 }
@@ -59,7 +65,137 @@ partial class Tray{
    for(int i=0;i<200&&busy;i++)await Task.Delay(10);
    timer.Stop();Require(!busy,"sync completed "+mode);
  }
+ static void CheckDaily(){
+   var d=new Daily();var c=new Config();var at=new DateTime(2027,1,1,21,0,0);
+   var fixture=new Tray(true);fixture.online=fixture.lit=fixture.busy=true;
+   fixture.Queue(2,77);fixture.Queue(3,4050);fixture.ConfirmManual();
+   Require(fixture.cfg.LastB==0,"wait for manual confirmation");
+   fixture.pending.Clear();fixture.ConfirmManual();fixture.PaintState();
+   Require(fixture.cfg.LastB==77&&fixture.cfg.LastT==4050&&fixture.recall.IsEnabled,"manual memory");
+   fixture.Adjust(c.Modes[0]);fixture.pending.Clear();fixture.ConfirmManual();
+   Require(fixture.cfg.LastB==77&&fixture.cfg.LastT==4050,"automation preserves memory");
+   fixture.timer.Stop();
+   Require(c.Osd&&c.Position==3&&c.Remember,"primary OSD defaults");
+   Require(Daily.Match(c.Games,"CS2")&&!Daily.Match(c.Games,"cs"),"exact game name");
+   Require(d.Next(c,at,0,5400000,true,false,true,60,5000)==null,"opt in");
+   c.AutoGame=true;c.IdleOff=true;c.Evening=true;c.DimIdle=c.WakeIdle=true;
+   Require(d.Next(c,at,0,5400000,true,false,true,60,5000)==c.Modes[0],"game beats idle");
+   Require(d.Next(c,at,0,500,true,false,true,65,4000)==null,"game once");
+   Require(d.Next(c,at,0,500,false,false,true,65,4000).T==5000,"restore on game exit");
+   Require(d.Next(c,at,0,500,false,false,true,60,5000).T==4000,"evening midpoint");
+   Require(d.Next(c,at.AddHours(4),0,500,false,false,true,60,4000).T==3000,"midnight");
+   Require(d.Next(c,at.AddHours(10),0,500,false,false,true,60,3000).T==5000,"morning");
+   d.Touch(at,0,true);
+   Require(d.Next(c,at,5,500,true,false,true,60,5000)==null,"manual in game");
+   Require(d.Next(c,at,5,500,false,false,true,60,5000)==null,"manual evening");
+   Require(d.Next(c,at,5400000,5400000,false,true,true,60,5000)==null,"fullscreen protection");
+   Require(d.Next(c,at,5405000,5405000,false,false,true,60,5000)==null,"grace on fullscreen exit");
+   d=new Daily();d.Touch(at,0,false);
+   Require(d.Next(c,at,5100000,5100000,false,false,true,60,5000).B==10,"dim");
+   Require(d.Next(c,at,5400000,5400000,false,false,true,10,5000).B==0,"90 min");
+   Require(d.Next(c,at,5405000,5405000,false,false,false,10,5000)==null,"remain asleep");
+   Require(d.Next(c,at,5410000,20,false,false,false,10,5000).B==60,"restore after idle");
+   d.Touch(at,5500000,false);
+   Require(d.Next(c,at,5510000,0,false,false,false,10,5000)==null,"manual off stays off");
+   Require(d.Next(c,at,5510000,6000000,false,false,true,60,5000)==null,"manual restarts idle");
+   c.WakeIdle=false;
+   d.Next(c,at,12000000,6000000,false,false,true,60,5000);
+   Require(d.Next(c,at,12005000,2,false,false,false,60,5000)==null,"wake disabled");
+ }
+ static void CheckSessions(){
+   var t=new Tray(true);t.cfg.Osd=false;t.online=t.busy=t.lit=t.chord=true;
+   t.br=42;t.ct=3900;t.PaintState();
+   t.FireSlot(0,false);Require(!t.lit&&t.hold.Action<0,"held D is a single toggle");
+   t.FireSlot(1,false);t.FireSlot(10,false);Require(t.lit&&t.br==47&&t.ct==4000,"multi-key session wakes");
+   t.Hot(ShiftFirst+1);Require(t.br==47,"ignore unregistered Shift");
+   t.shifted[1]=t.shifted[9]=true;t.Hot(ShiftFirst+1);t.Hot(ShiftFirst+9);
+   Require(t.br==48&&t.ct==3950&&!t.precise,"precise steps via Shift");
+   t.CapsScroll(60,false);t.CapsScroll(-120,true);Require(t.br==48&&t.ct==3850,"fractional wheel independent axes");
+   t.CapsScroll(60,false);Require(t.br==53,"Caps wheel accumulated exactly once");
+   t.FireSlot(11,false);Require(t.br==42&&t.ct==3900&&t.lit&&t.undo==null,"undo whole held session");
+   t.FireSlot(12,false);Require(t.br==65&&t.ct==4000,"V favorite A");
+   t.FireSlot(12,false);Require(t.br==100&&t.ct==5000,"V favorite B");
+   t.FireSlot(11,false);Require(t.br==42&&t.ct==3900,"undo both favorites");
+   t.cfg.Keys[0]=CapsFlag|'C';Require(!t.EnabledSlot(11),"custom key beats shortcut");t.cfg.Keys[0]=CapsFlag|'D';
+   Require(!t.Tap(true,0,100)&&!t.Tap(true,200,260),"double tap opt-in");
+   t.cfg.DoubleCaps=true;
+   Require(!t.Tap(true,350,400)&&t.Tap(true,500,630),"two clean taps");
+   Require(!t.Tap(false,700,780)&&!t.Tap(true,820,910)&&!t.Tap(true,930,2000),"chord or long hold cannot double tap");
+   t.cfg.Bounded=true;t.cfg.Bottom=15;t.cfg.Top=70;
+   t.CapsScroll(-1200,false);Require(t.br==15,"wheel floor");
+   t.Apply(new Preset("High",90,4100));Require(t.br==70&&t.ct==4100,"profile ceiling");
+   t.Queue(2,42);t.FireSlot(13,false);Require(t.br==70&&t.brief!=null,"temporary respects ceiling");
+   t.Countdown(t.briefEnd-1);Require(t.br==70,"boost before deadline");
+   t.Countdown(t.briefEnd);Require(t.br==42&&t.ct==4100&&t.brief==null,"boost restores both");
+   t.Temporary();t.Queue(2,33);t.Countdown(t.briefEnd);Require(t.br==33&&t.brief==null,"manual beats boost");
+   t.ShowDial(true);Require(t.dialMode&&t.sliders.Visibility==Visibility.Collapsed,"dial mode");
+   t.pressDial=true;t.TurnDial(-120,false);t.EndDial(true);Require(t.ct==4000&&t.lit,"pressed turn avoids power");
+   t.TurnDial(120,false);Require(t.br==38,"turn dial brightness");
+   t.pressDial=true;t.EndDial(true);Require(!t.lit,"dial click");
+   t.Temporary();Require(t.lit&&t.br==70,"temporary from off");
+   t.Countdown(t.briefEnd);Require(t.afterOff&&t.br==38,"restore before off");
+   t.Queue(2,39);Require(!t.afterOff,"new action cancels deferred off");
+   t.cfg.WarmDim=true;t.Queue(2,25);Require(t.ct==3200,"warm dim");
+   t.Apply(new Preset("fixed",50,6200));Require(t.ct==6200,"explicit temperature wins");
+   Require(Tone(10)==2800&&Tone(75)==4500&&Tone(100)==5000,"warm curve");
+   int count=t.cfg.Modes.Count;t.StoreFavorite();t.StoreFavorite();
+   Require(t.cfg.Modes.Count==count+1&&t.cfg.Modes.Last().T==6200,"save new profile once");
+   t.StartSleep(15);t.Countdown(t.sleepEnd);Require(!t.lit&&t.sleepEnd==0,"sleep timer");
+   t.timer.Stop();
+
+   var d=new Daily();var c=new Config{IdleOff=true,FollowApps=true,AutoGame=true};
+   c.Modes[1].App="example.exe";c.Modes[2].App="other.exe";
+   DateTime at=new DateTime(2027,1,1,18,0,0);
+   Require(d.Next(c,at,0,0,true,false,true,54,3500,"EXAMPLE")==c.Modes[1],"foreground overrides generic game");
+   Require(d.Next(c,at,1000,0,true,false,true,100,5000,"example")==null,"no repeated foreground writes");
+   Require(d.Next(c,at,2000,0,false,false,true,100,5000,"other")==c.Modes[2],"switch active profiles");
+   var back=d.Next(c,at,3000,0,false,false,true,35,3000,"desktop");
+   Require(back!=null&&back.B==54&&back.T==3500,"exit returns original levels");
+   d.Next(c,at,4000,0,false,false,true,54,3500,"other");d.Touch(at,4500,false);
+   Require(d.Next(c,at,5000,0,false,false,true,53,3300,"other")==null,"manual app override");
+   Require(d.Next(c,at,6000,0,false,false,false,53,3300,"example")==null,"app cannot turn on light");
+   d=new Daily();
+   Require(d.Next(c,at,5400000,5400000,false,false,true,55,3900,"player",true)==null&&d.Remaining==5400000,"playback postpones AFK");
+   d.Next(c,at,10740000,10740000,false,false,true,55,3900);
+   Require(d.Remaining==60000,"AFK warning window");
+   d.Next(c,at,10745000,0,false,false,true,55,3900);Require(d.Remaining==5400000,"input cancels warning");
+   t.cfg.Bounded=true;t.cfg.Top=10;bool bad=false;try{Validate(t.cfg);}catch{bad=true;}
+   Require(bad,"reject inverted limits");
+   var habits=new Config();
+   habits.Note(at,50,3000);Require(habits.Hours==null,"no learning by default");
+   habits.Learn=true;
+   for(int i=0;i<6;i++)habits.Note(at.AddDays(i),50,3000);
+   habits.Note(at.AddDays(5),85,3700);
+   Require(habits.Suggestion(at.Hour)==null,"no extra weight for same-day interactions");
+   habits.Note(at.AddDays(6),50,3000);
+   var rec=habits.Suggestion(at.Hour);
+   Require(rec.B==55&&rec.T==3100&&rec.At==""&&habits.Suggestion(9)==null,"weekly suggestion without automatic schedule");
+   Require(!Portable(habits).Contains("Hours"),"hour statistics not exported");
+ }
+ static void CheckV2(){
+   var t=new Tray(true);t.busy=t.online=t.lit=true;t.cfg.Osd=false;
+   t.SelectField();t.plot.Measure(new Size(300,140));t.plot.Arrange(new Rect(0,0,300,140));
+   t.FieldValue(new Point(300,0));Require(t.ct==6500&&t.br==100,"2D upper right");
+   t.FieldValue(new Point(0,140));Require(t.ct==2700&&t.br==1,"2D lower left");
+   t.FieldValue(new Point(150,70));Require(t.ct==4600&&t.br>=50&&t.br<=51,"2D center");
+   t.cfg.Bounded=true;t.FieldValue(new Point(600,-22));Require(t.br==80,"2D respects limits");
+   t.Pin();Require(t.pinned,"pin");
+   Require(t.Command("status").Contains("online"),"pipe status");
+   Require(t.Command("bright 148")=="invalid"&&t.Command("ct 500")=="invalid","reject invalid API");
+   t.Command("bright 54");t.Command("ct 3800");Require(t.br==54&&t.ct==3800,"CLI levels");
+   t.Command("off");t.Command("off");Require(!t.lit,"idempotent off");
+   t.Command("profile 1");Require(t.br==65&&t.ct==4000,"CLI profile");
+   var c=new Config();Require(LevelAt(c,0).B==18&&LevelAt(c,1410).B==19,"curve across midnight");
+   int dawn=SolarMinute(new DateTime(2026,6,21),c,false),sunset=SolarMinute(new DateTime(2026,6,21),c,true);
+   Require((sunset-dawn+1440)%1440>960,"summer daylight");
+   Require(GamePath(@"D:\Steam\steamapps\common\foo\game.exe")&&!GamePath("editor.exe"),"game paths");
+   t.cfg.English=true;t.Build();Require(L("Поле")=="Pad","English");
+   t.cfg.English=false;t.Build();t.timer.Stop();
+ }
  static void CheckPro(){
+ CheckV2();
+ CheckSessions();
+ CheckDaily();
  var wake=new Tray(true);wake.online=true;wake.busy=true;wake.br=64;wake.ct=4000;
  wake.PaintState();Require(!wake.lit&&wake.pending.Count==0,"paint stays off");
  wake.bs.Value=47;Require(wake.lit&&Equals(wake.pending[1],true)&&Equals(wake.pending[2],47),"brightness wakes");
@@ -93,6 +229,7 @@ partial class Tray{
  t.Proc(IntPtr.Zero,0x8002,IntPtr.Zero,new IntPtr(0x208),ref t.used);Require(!t.lit,"middle click");
  t.cfg.Osd=true;t.cfg.HideGame=false;t.NotifyLight("Тест",false);Require(t.osd!=null&&!t.osd.IsVisible,"hidden OSD build");
  t.cfg.Osd=false;t.osd.Close();
+ t.powerOwner=null; // the preceding middle click has settled before the schedule test
  t.busy=false;t.lit=true;t.cfg.Automation=true;t.cfg.Modes[4].At=DateTime.Now.ToString("HH:mm");
  t.pending.Clear();t.RulesTick(null,EventArgs.Empty);Require(t.br==55&&t.ct==3500,"time event");t.pending.Clear();t.RulesTick(null,EventArgs.Empty);Require(t.pending.Count==0,"time once");
  t.cfg.Modes[1].App=System.Diagnostics.Process.GetCurrentProcess().ProcessName;t.RulesTick(null,EventArgs.Empty);Require(t.ct==5000,"app event");
@@ -202,6 +339,17 @@ partial class Tray{
      t.timer.Stop();Require(!t.online&&t.WaitingPower(),"unexpected disconnect during toggle");
      before=Lamp.writes;Lamp.mockPower=true;await t.Sample(0);
      Require(t.pending.Count==0&&before==Lamp.writes&&!t.WaitingPower(),"lost reply cannot double-toggle");
+     Lamp.track=true;Lamp.mockPower=false;Lamp.trackedB=43;Lamp.trackedT=3800;
+     t.ResetSession();t.pending.Clear();t.timer.Stop();await t.Sample(0);
+     t.Temporary();await t.Sample(0);
+     Require(Lamp.mockPower&&Lamp.trackedB==100,"temporary power on at maximum");
+     t.Countdown(t.briefEnd);await t.Sample(0);await t.Sample(0);
+     Require(!Lamp.mockPower&&Lamp.trackedB==43&&Lamp.trackedT==3800,"temporary physical off and levels restored in mock");
+     t.chord=true;t.recorded=false;t.FireSlot(1,false);t.FireSlot(10,false);await t.Sample(0);
+     Require(Lamp.mockPower&&Lamp.trackedB==48&&Lamp.trackedT==3900,"session across network batch");
+     t.chord=false;t.FireSlot(11,false);await t.Sample(0);await t.Sample(0);
+     Require(!Lamp.mockPower&&Lamp.trackedB==43&&Lamp.trackedT==3800,"undo power and levels across batches");
+     Lamp.track=false;
      if(Environment.GetEnvironmentVariable("TRAY_RENDER_TEST")=="1"){
        t.Settings();t.diagnosing=true;t.DisplayHealth();
        var parent=(StackPanel)t.details.Parent;var area=new StackPanel{Background=t.baseBg,Width=420};
@@ -223,7 +371,7 @@ partial class Tray{
 
 
 static class RouterStatus{public static string Discover(string local){if(blocked)throw new SocketException(10013);return "";}public static bool blocked;public static int Check(){return 2;}}
-static class Yeelight{public static bool called;public static object[] State(int p=0,object val=null){called=true;return Lamp.State(p,val);}}
+static class Yeelight{public static object[] Peer(string ip,int p,object v){return Lamp.State(p,v);} public static bool called;public static object[] State(int p=0,object val=null,int fade=0){called=true;return Lamp.State(p,val);}}
 
 
 internal class LanRecovery{internal string Result="";internal object[] Read(bool e,int f,bool d,Func<bool> valid){return Yeelight.State();}}

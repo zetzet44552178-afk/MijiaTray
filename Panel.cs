@@ -88,51 +88,62 @@ partial class Tray {
  var row=new DockPanel{Margin=new Thickness(3,19,3,4)};
  var value=Text("",15,accent,true);Right(row,value);
  var icon=Glyph(temp?"\uE9CA":"\uE706",17,sub);icon.Margin=new Thickness(0,0,10,0);row.Children.Add(icon);
- row.Children.Add(Text(temp?"Температура света":"Яркость",14,ink,true));root.Children.Add(row);
- var bar=Bar(temp);root.Children.Add(bar);
+ row.Children.Add(Text(temp?L("Температура света"):L("Яркость"),14,ink,true));sliders.Children.Add(row);
+ var bar=Bar(temp);sliders.Children.Add(bar);
  if(temp){tv=value;ts=bar;}else{bv=value;bs=bar;}
  }
  void Build(){
- dark=Dark();ink=C(dark?"#F6F5F3":"#20232A");sub=C(dark?"#BCC1CB":"#535B68");card=C(dark?"#393C44":"#E5E8ED");accent=C(dark?"#FFCA78":"#925000");baseBg=C(dark?"#22252C":"#FAFBFC");
+ englishUI=cfg.English;dark=Dark();ink=C(dark?"#F6F5F3":"#20232A");sub=C(dark?"#BCC1CB":"#535B68");card=C(dark?"#393C44":"#E5E8ED");accent=C(dark?"#FFCA78":"#925000");baseBg=C(dark?"#22252C":"#FAFBFC");
  Background=baseBg;Foreground=ink;
  root=new StackPanel{Margin=new Thickness(20,19,20,19)};
  Content=new Border{Child=root,Background=baseBg,CornerRadius=new CornerRadius(14)};
  var head=new DockPanel();root.Children.Add(head);
- power=Btn("",()=>ActionKey(0),"Питание");power.Width=52;power.Height=48;powerMark=Glyph("\uE7E8",22,ink);power.Content=powerMark;Right(head,power);
- var gear=Btn(Glyph("\uE713",18,sub),Settings,"Настройки");gear.Width=35;gear.Background=Brushes.Transparent;gear.Margin=new Thickness(0,0,6,0);Right(head,gear);
+ power=Btn("",()=>ActionKey(0),L("Питание"));power.Width=52;power.Height=48;powerMark=Glyph("\uE7E8",22,ink);power.Content=powerMark;Right(head,power);
+ pin=Btn(Glyph("\uE718",16,pinned?accent:sub),Pin,L("Закрепить"));pin.Width=31;pin.Background=Brushes.Transparent;Right(head,pin);
+ var gear=Btn(Glyph("\uE713",18,sub),Settings,L("Настройки"));gear.Width=35;gear.Background=Brushes.Transparent;gear.Margin=new Thickness(0,0,6,0);Right(head,gear);
  var title=new StackPanel();title.Children.Add(Text("Mijia Light Bar 1S",18,ink,true));
  var line=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,3,0,0)};
  dot=Text("●  ",11,accent);line.Children.Add(dot);
  status=Text("",12,sub);line.Children.Add(status);title.Children.Add(line);head.Children.Add(title);
  beam=new Border{Margin=new Thickness(3,16,3,0),Height=5,CornerRadius=new CornerRadius(3)};
  root.Children.Add(beam);
- Row(false);Row(true);
- var scale=new DockPanel{Margin=new Thickness(3,0,3,18)};Right(scale,Text("Холоднее",12,sub));scale.Children.Add(Text("Теплее",12,sub));root.Children.Add(scale);
+ Tabs();Row(false);Row(true);
+ var scale=new DockPanel{Margin=new Thickness(3,0,3,18)};Right(scale,Text(L("Холоднее"),12,sub));scale.Children.Add(Text(L("Теплее"),12,sub));sliders.Children.Add(scale);DrawDial();
  root.Children.Add(new Border{Height=1,Background=card,Margin=new Thickness(0,0,0,12)});
  modes=new UniformGrid{Columns=cfg.Modes.Count==5?5:4};activeMode=null;
  foreach(var m in cfg.Modes){
  var item=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center};
  string symbol=m.Name=="Игры"?"\uE7FC":m.Name=="Работа"?"\uE821":m.Name=="Вечер"?"\uE706":m.Name=="Чтение"?"\uE736":m.Name=="Ночь"?"\uE708":"\uE734";
- var ico=Glyph(symbol,17,accent);ico.HorizontalAlignment=HorizontalAlignment.Center;item.Children.Add(ico);
- var name=Text(m.Name,12,ink);name.Margin=new Thickness(0,5,0,0);name.MaxWidth=62;name.HorizontalAlignment=HorizontalAlignment.Center;item.Children.Add(name);
- var b=Btn(item,()=>Apply(m),m.Name+" · "+m.B+"% · "+m.T+" К");b.Tag=m;b.Height=64;b.Padding=new Thickness(1);b.Margin=new Thickness(2);modes.Children.Add(b);
+ if(!string.IsNullOrEmpty(m.Icon))symbol=m.Icon;var ico=Glyph(symbol,17,accent);ico.HorizontalAlignment=HorizontalAlignment.Center;item.Children.Add(ico);
+ var name=Text(L(m.Name),12,ink);name.Margin=new Thickness(0,5,0,0);name.MaxWidth=62;name.HorizontalAlignment=HorizontalAlignment.Center;item.Children.Add(name);
+ var b=Btn(item,()=>Apply(m),m.Name+" · "+m.B+"% · "+m.T+L(" К"));b.Tag=m;b.Height=64;b.Padding=new Thickness(1);b.Margin=new Thickness(2);modes.Children.Add(b);
  }
  root.Children.Add(new ScrollViewer{Content=modes,MaxHeight=204,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
+ if(cfg.Remember){
+   recall=Btn(L("Вернуть ручные настройки"),()=>{if(cfg.LastB>0)Apply(new Preset("",cfg.LastB,cfg.LastT));});
+   recall.Margin=new Thickness(2,8,2,0);root.Children.Add(recall);
+ }else recall=null;
+ AddTools();
  PaintState();
  }
+ Button recall;
  void PaintState(){
+ if(recall!=null){
+   recall.IsEnabled=online&&cfg.LastB>0;
+   recall.Content=cfg.LastB>0?L("Мой свет    ·    ")+cfg.LastB+" %    "+cfg.LastT+L(" К"):L("Мой свет    ·    настройте свет вручную");
+ }
  loading=true;
- status.Text=online?(lit?(cfg.YeelightLan?"В сети  ·  Yeelight LAN":"Подключено"):"В сети  ·  свет выключен"):phase;status.ToolTip=reason;
+ status.Text=online?(lit?(cfg.YeelightLan?L("В сети  ·  Yeelight LAN"):L("Подключено")):L("В сети  ·  свет выключен")):phase;status.ToolTip=reason;
  dot.Foreground=online?C(dark?"#79DBAA":"#087452"):Brushes.Salmon;
  power.Background=online&&lit?C("#FFC367"):card;powerMark.Foreground=online&&lit?Brushes.Black:ink;
  beam.Background=!online||!lit?card:ct<3500?C("#FFAE58"):ct<4500?C("#FFDB9A"):ct<5300?C("#FFF4DF"):C("#A5D6FF");
  beam.Opacity=online&&lit?.2+.008*br:1;
- bv.Text=online?br+" %":"—";tv.Text=online?ct.ToString("0")+" К":"—";
+ bv.Text=online?br+" %":"—";tv.Text=online?ct.ToString("0")+L(" К"):"—";
  bs.Value=br;ts.Value=ct;
  foreach(UIElement x in new UIElement[]{bs,ts,power,modes}){x.IsEnabled=online;x.Opacity=online?1:.45;}
  Button current=null;foreach(Button b in modes.Children){var p=(Preset)b.Tag;if(lit&&p.B==br&&p.T==ct)current=b;}if(current!=activeMode){if(activeMode!=null)activeMode.Background=card;if(current!=null)current.Background=C(dark?"#634C32":"#FFE2AE");activeMode=current;}
- if(connection!=null)connection.Text=online?"Подключено · "+br+" % · "+ct+" К":phase+" · "+reason;
- loading=false;
+ if(connection!=null)connection.Text=online?L("Подключено · ")+br+" % · "+ct+L(" К"):phase+" · "+reason;
+ PaintTools();loading=false;
  }
  void Backdrop(){
  int corner=2,theme=dark?1:0,back=3;
@@ -149,9 +160,11 @@ partial class Tray {
  if(done!=null)a.Completed+=delegate{done();};BeginAnimation(OpacityProperty,a);
  }
  void Dismiss(){if(closing||!IsVisible)return;closing=true;outside.Stop();Fade(0,()=>{Hide();closing=false;});}
- void OpenPanel(){
+ void OpenPanel(){OpenPanel(false);}
+ void OpenPanel(bool primary){
  if(options!=null){options.Activate();return;}
- var pt=F.Cursor.Position;var a=F.Screen.FromPoint(pt).WorkingArea;
+ var pt=F.Cursor.Position;var a=primary?F.Screen.PrimaryScreen.WorkingArea:F.Screen.FromPoint(pt).WorkingArea;
+ if(primary)pt=new System.Drawing.Point(a.Right-30,a.Bottom-10);
  Opacity=0;Show();UpdateLayout();
  for(int i=0;i<2;i++){
  var d=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice;
@@ -159,12 +172,19 @@ partial class Tray {
  int x=Limit(pt.X-w/2,a.Left+10,a.Right-w-10),y=pt.Y<a.Top+a.Height/2?a.Top+10:a.Bottom-h-10;
  SetWindowPos(hwnd,new IntPtr(-1),x,y,w,h,16);UpdateLayout();
  }
- Fade(1,null);outside.Start();Later(1);
+ Fade(1,null);if(!pinned)outside.Start();Later(1);
  }
  void MenuShow(){
  Dismiss();var menu=new ContextMenu{Placement=PlacementMode.MousePoint};
  Action<string,Action> add=(s,a)=>{var it=new MenuItem{Header=s};it.Click+=delegate{a();};menu.Items.Add(it);};
- add("Панель лампы",OpenPanel);add(lit?"Выключить":"Включить",()=>ActionKey(0));add("Обновить",()=>Later(1));add("Переподключить",()=>Recheck(true));add(paused?"Включить сочетания":"Приостановить сочетания",PauseKeys);menu.Items.Add(new MenuItem{Header=receiverState,IsEnabled=false});add("Настройки",Settings);add("Выход",Quit);
+ add(L("Панель лампы"),OpenPanel);
+ add(L("Шайба"),ToggleDial);
+ var sleep=new MenuItem{Header=sleepEnd==0?L("Таймер сна"):L("До выключения · ")+Math.Max(1,(sleepEnd-ticks.ElapsedMilliseconds+59999)/60000)+L(" мин")};
+ foreach(int min in new[]{15,30,45,60,90,0}){
+   var item=new MenuItem{Header=min==0?L("Отменить таймер"):min+L(" мин")};
+   int picked=min;item.Click+=delegate{StartSleep(picked);};sleep.Items.Add(item);
+ }
+ menu.Items.Add(sleep);add(lit?L("Выключить"):L("Включить"),()=>ActionKey(0));add(L("Обновить"),()=>Later(1));add(L("Переподключить"),()=>Recheck(true));add(paused?L("Включить сочетания"):L("Приостановить сочетания"),PauseKeys);menu.Items.Add(new MenuItem{Header=receiverState,IsEnabled=false});add(L("Настройки"),Settings);add(L("Выход"),Quit);
  menu.IsOpen=true;
  }
  void Preview(){
@@ -174,11 +194,14 @@ partial class Tray {
  var bmp=new RenderTargetBitmap(736,(int)Math.Ceiling(el.ActualHeight*2),192,192,PixelFormats.Pbgra32);
  bmp.Render(el);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));using(var f=File.Create("Preview"+i+".png"))enc.Save(f);
  }
- cfg.Theme=1;Build();Settings();
- foreach(int index in new[]{3,4,5,2}){
+ cfg.Theme=1;cfg.FollowApps=true;cfg.Modes[0].App="cs2.exe";cfg.Modes[4].App="notepad.exe";cfg.LastB=45;cfg.LastT=3550;Build();var preview=(FrameworkElement)Content;
+ preview.Measure(new Size(368,1200));Capture(preview,368,(int)Math.Ceiling(preview.DesiredSize.Height),"Panel.png");
+ SelectField();Capture(preview,368,535,"Field.png");fieldMode=false;dialMode=true;Build();PaintTools();var demo=(FrameworkElement)Content;demo.Measure(new Size(368,1200));Capture(demo,368,(int)Math.Ceiling(demo.DesiredSize.Height),"Dial.png");Settings();
+ foreach(int index in new[]{3,4,5,2,8,9,10,11}){
  selectSection(index);Capture((FrameworkElement)options.Content,740,585,"Settings"+index+".png");}
- options.Close();cfg.Osd=true;cfg.HideGame=false;NotifyLight("Игры",false);
+ options.Close();cfg.Osd=true;cfg.HideGame=false;NotifyLight(L("Игры"),false);
  Capture((FrameworkElement)osd.Content,254,78,"Indicator.png");
+ cfg.English=true;Build();Capture((FrameworkElement)Content,368,542,"English.png");Settings();selectSection(10);Capture((FrameworkElement)options.Content,740,585,"EnglishSettings.png");options.Close();
  }
  static void Capture(FrameworkElement el,int w,int h,string path){
  el.Width=w-el.Margin.Left-el.Margin.Right;el.Height=h-el.Margin.Top-el.Margin.Bottom;el.Measure(new Size(w,h));el.Arrange(new Rect(0,0,w,h));el.UpdateLayout();
