@@ -10,6 +10,7 @@ using System.Collections.Generic;
 internal static class LanStore {
  internal static string Folder=AppDomain.CurrentDomain.BaseDirectory;
  static string Vault {get{return Path.Combine(Folder,"lamp.dpapi");}}
+ internal static DateTime SavedAt {get{return File.GetLastWriteTimeUtc(Vault);}}
  internal static string Pin {get{return Path.Combine(Folder,"lamp.sha256");}}
  internal static string Hash(string mac){
     using(var sha=SHA256.Create())return Convert.ToBase64String(sha.ComputeHash(System.Text.Encoding.ASCII.GetBytes(mac)));
@@ -50,7 +51,7 @@ internal static class LanStore {
  }
  internal static string Ethernet(){return HomeNetwork.Source();}
  [DllImport("iphlpapi.dll")] static extern int GetIpNetTable(IntPtr table,ref int length,bool sort);
- internal static string CachedAddress(){
+ internal static string CachedAddress(string expected=null,string exclude=null){
     var mac=Read().Skip(20).ToArray();int len=0;
     GetIpNetTable(IntPtr.Zero,ref len,false);
     if(len<4||len>4000000)return "";
@@ -65,7 +66,7 @@ internal static class LanStore {
           if(!mac.SequenceEqual(b))continue;
           byte[] a=new byte[4];Marshal.Copy(IntPtr.Add(row,16),a,0,4);
           string host=new IPAddress(a).ToString();
-          if(Allowed(host,Ethernet()))return host;
+          if(host!=exclude&&(expected==null||expected==host)&&Allowed(host,Ethernet()))return host;
        }
        return "";
     }finally{Marshal.FreeHGlobal(p);}

@@ -46,6 +46,7 @@ public class Config {
  public int IdleMinutes=90,LastB,LastT;
  public int Theme=0,Step=5,Kelvin=100;
  public bool AutoRestoreLan=false; public bool YeelightLan=false; public bool Animate=true,Reconnect=false;
+ public bool StopFlows=true;
  public int[] Keys={4164,4179,4161,4184,4186};
  public bool ProfileKeys=true,RestoreLock=true,Osd=true,KeepPower=false;
  public int Repeat=100,Boost=2,BoostAfter=1000,Position=3,Scale=100,Alpha=95;

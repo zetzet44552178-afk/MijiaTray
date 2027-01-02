@@ -9,6 +9,18 @@ using System.Collections.Generic;
 using System.Web.Script.Serialization;
 
 class Wizard:Form{
+ static bool repair;
+ static bool attemptedRepair;
+ internal static bool MatchesPair(byte[] saved,byte[] session){
+    return saved!=null&&saved.Length==26&&session!=null&&session.Length==20&&saved.Take(4).SequenceEqual(session.Take(4));
+ }
+ static void JoinAfterReset(){
+    // Only the single saved lamp profile on an idle Wi-Fi adapter.
+    for(int i=0;i<24;i++){
+       try{Wifi.Prepare(true,"10.10.1.1","",false);return;}
+       catch{if(i==23)throw;System.Threading.Thread.Sleep(900);}
+    }
+ }
  TextBox ssid,pass,ip;
  CheckBox ack;
  Label status;
@@ -25,7 +37,8 @@ class Wizard:Form{
     var info=(Dictionary<string,object>)Mi.Call("miIO.info",new object[0])["result"];
     if(!"yeelink.light.lamp22".Equals(info["model"])||!(Lamp.State()[1] is bool))
        throw new InvalidOperationException();
-    return LanStore.Mac(info,enroll);
+    if(repair&&!MatchesPair(LanStore.Read(),Mi.ActiveSession()))throw new InvalidOperationException();
+    return LanStore.Mac(info,enroll&&!repair);
  }
  internal static void EnsureLan(Func<object[]> read,Action enable){
     try{if(read()[1] is bool)return;throw new InvalidDataException();}
@@ -36,7 +49,7 @@ class Wizard:Form{
     string mac;
     try{LanStore.Ethernet();}
     catch{return "Нужна одна домашняя сеть Ethernet с маской 255.255.255.0 и шлюзом. Данные не отправлены.";}
-    try{mac=Direct(true);}
+    try{if(repair)JoinAfterReset();mac=Direct(true);}
     catch{return "Проверьте Wi-Fi лампы и профиль yeelink-light-lamp22 в Windows. Не удалось подтвердить модель или привязку. Данные не отправлены.";}
     try{
        EnsureLan(Yeelight.ProbeSetup,()=>{
@@ -50,7 +63,7 @@ class Wizard:Form{
        LanStore.Save(mac,Mi.ActiveSession());
        if(Wifi.Prepare(false,Mi.Host,Mi.Local,false)!=Mi.Local)throw new InvalidOperationException();
     }catch{return "Не удалось повторно подтвердить лампу и сохранить привязку. Данные не отправлены.";}
-    try{using(File.Open(Attempt,FileMode.CreateNew,FileAccess.Write)){}}
+    try{if(repair)attemptedRepair=true;else using(File.Open(Attempt,FileMode.CreateNew,FileAccess.Write)){}}
     catch{return "Повтор заблокирован. Сначала проверьте состояние устройства.";}
     try{
        var reply=Mi.Call("miIO.config_router",new {ssid=name,passwd=secret,uid=0});
@@ -74,6 +87,8 @@ class Wizard:Form{
        Mi.Reset();Mi.Host=address;Mi.Local=local;LanStore.Configure(address);
        var state=Yeelight.State();
        if(!(state[1] is bool))throw new InvalidOperationException();
+       // The running tray owns its settings. It rediscovers the paired device itself.
+       if(repair)return "Связь с лампой подтверждена по Yeelight LAN. Закройте мастер. Mijia Tray обновит статус автоматически.";
        string source=Path.Combine(Base,"MijiaTray.json");
        var previous=File.Exists(source)?File.ReadAllText(source):null;
        File.WriteAllText(source+".new",ConfigureTray(previous,address,local));
@@ -97,7 +112,7 @@ class Wizard:Form{
     b.FlatAppearance.BorderSize=0;Controls.Add(b);return b;
  }
  void Mode(bool busy){
-    running=busy;sent=File.Exists(Attempt);
+    running=busy;sent=repair?attemptedRepair:File.Exists(Attempt);
     send.Enabled=!busy&&!sent&&ack.Checked;
     ssid.Enabled=pass.Enabled=ack.Enabled=!sent&&!busy;
     check.Enabled=search.Enabled=ip.Enabled=!busy;
@@ -126,7 +141,7 @@ class Wizard:Form{
     if(MessageBox.Show(this,"Разрешить управление без пароля через Yeelight LAN и один раз передать лампе данные сети «"+name+"»? Лампа может потерять текущую привязку miIO. Переход на роутер не гарантирует работу без облака.","Подключение лампы",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
     Mode(true);
     string secret=pass.Text;pass.Clear();
-    status.Text="Проверяем лампу перед передачей…";
+    status.Text=repair?"Подключаемся к сохранённой точке лампы и проверяем привязку…":"Проверяем лампу перед передачей…";
     try{status.Text=await Task.Run(()=>Provision(name,secret));}
     catch{status.Text="Ошибка подключения. Проверьте состояние лампы.";}
     finally{secret=null;Report(status.Text);Mode(false);}
@@ -136,7 +151,7 @@ class Wizard:Form{
     Text="Mijia Tray · Настройка Wi-Fi";Font=new Font("Segoe UI",10);AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
     ClientSize=new Size(554,648);BackColor=Color.FromArgb(22,29,39);MaximizeBox=false;
     FormBorderStyle=FormBorderStyle.FixedDialog;StartPosition=FormStartPosition.CenterScreen;
-    Line("Подключение лампы 1S",18,38,17,true);
+    Line(repair?"Восстановление лампы 1S":"Подключение лампы 1S",18,38,17,true);
     Line("Yeelight LAN · 2,4 ГГц. Устройства в этой сети смогут управлять светом без пароля. Желательна отдельная сеть с доступом с ПК.",62,58);
     Line("Имя сети Wi-Fi",125,25);ssid=Box(151,506);
     Line("Пароль WPA2",190,24);pass=Box(216,506);pass.UseSystemPasswordChar=true;
@@ -146,13 +161,21 @@ class Wizard:Form{
     Line("Проверка после подключения",437,27,11,true);
     ip=Box(475,198);ip.MaxLength=15;search=Btn("Найти адрес",230,472,139);check=Btn("Проверить IP",377,472,153);
     status=Line("Подключите Wi-Fi ПК к точке лампы и оставьте Ethernet подключённым к роутеру. Введите данные отдельной сети роутера.",527,108);status.ForeColor=Color.FromArgb(143,226,221);
-    if(File.Exists(Result))status.Text=File.ReadAllText(Result);
+    if(repair){
+       StartPosition=FormStartPosition.Manual;
+       var area=Screen.PrimaryScreen.WorkingArea;
+       Location=new Point(area.Left+Math.Max(0,(area.Width-Width)/2),area.Top+Math.Max(0,(area.Height-Height)/2));
+       status.Text="Только после сброса лампы. Оставьте Wi-Fi ПК свободным, Ethernet подключённым. Мастер сам найдёт сохранённую точку лампы и проверит её идентификатор. Профили света сохранятся.";
+    }else if(File.Exists(Result))status.Text=File.ReadAllText(Result);
     Mode(false);ack.CheckedChanged+=(s,e)=>Mode(running);send.Click+=Submit;
     check.Click+=async(s,e)=>await Discover(false);search.Click+=async(s,e)=>{ip.Clear();await Discover(false);};
     FormClosing+=(s,e)=>{if(running)e.Cancel=true;};
  }
  [STAThread] static int Main(string[] args){
     Application.EnableVisualStyles();
+    repair=string.Equals(Path.GetFileName(Application.ExecutablePath),"RestoreLamp.exe",StringComparison.OrdinalIgnoreCase);
+    if(repair)try{LanStore.Read();}catch{return 4;}
+    if(repair&&args.Length==1&&args[0]=="--check-pair")return 0;
     if(args.Length==1&&args[0]=="--preflight"){
       try{Direct();LanStore.Ethernet();return 0;}catch{return 2;}
     }
@@ -160,9 +183,11 @@ class Wizard:Form{
       using(var f=new Wizard())using(var bmp=new Bitmap(f.ClientSize.Width,f.ClientSize.Height)){using(var g=Graphics.FromImage(bmp)){g.Clear(f.BackColor);foreach(Control c in f.Controls){using(var item=new Bitmap(c.Width,c.Height)){c.DrawToBitmap(item,new Rectangle(0,0,c.Width,c.Height));g.DrawImageUnscaled(item,c.Left,c.Top);}}}bmp.Save("wizard.png");}return 0;
     }
     bool first;
-    using(var mutex=new System.Threading.Mutex(true,@"Local\MijiaTray_1S_22",out first)){
+    using(var mutex=new System.Threading.Mutex(true,repair?@"Local\MijiaTray_1S_22_repair":@"Local\MijiaTray_1S_22",out first)){
        if(!first){MessageBox.Show("Сначала выйдите из Mijia Tray через значок в трее и закройте другие окна мастера.","Mijia Tray");return 2;}
-       Application.Run(new Wizard());
+       var wizard=new Wizard();
+       if(repair&&args.Length==2&&args[0]=="--ssid")wizard.ssid.Text=args[1];
+       Application.Run(wizard);
     }
     return 0;
  }

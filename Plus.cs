@@ -61,6 +61,7 @@ partial class Tray{
        if(idleBox!=null)idleBox.Close();locked=true;unlockLight=online&&lit&&cfg.LockOff;
        if(unlockLight){ResetSession();Adjust(new Preset("",0,ct));}
      }else if(e.Reason==SessionSwitchReason.SessionUnlock){
+       if(!test&&!quitting)KeysInstall();
        locked=false;day.LastActive=ticks.ElapsedMilliseconds;
        if(cfg.LockOff&&unlockLight&&online&&!lit)Adjust(new Preset("",br,ct));
        unlockLight=false;

@@ -25,7 +25,7 @@ static class Wifi{
  public static void Force(){}
  public static void Subscribe(Action<int> a){}
 }
-static class LanStore{public static string Ethernet(){return "";}public static string CachedAddress(){return "";} public static void Configure(string h){}}
+static class LanStore{public static string Ethernet(){return "";}public static string CachedAddress(string expected=null){return "";} public static void Configure(string h){}}
 static class Mi{
  public static int Timeouts,inspections;
  public static string Local="",Host="";
@@ -103,6 +103,21 @@ partial class Tray{
    Require(d.Next(c,at,12005000,2,false,false,false,60,5000)==null,"wake disabled");
  }
  static void CheckSessions(){
+   var quick=new Tray(true);quick.cfg.Osd=false;
+   quick.online=quick.busy=quick.chord=true;
+   quick.FirstPower(true,false);
+   Require(!quick.lit&&!quick.used,"unregistered power key ignored");
+   quick.reserved[0]=true;quick.powerWasDown=true;quick.FirstPower(true,false);
+   Require(!quick.lit&&!quick.used,"movement held before Caps ignored");
+   quick.powerWasDown=false;quick.FirstPower(true,true);
+   Require(!quick.lit&&!quick.used,"modified movement ignored");
+   quick.FirstPower(true,false);
+   Require(quick.lit&&quick.used&&quick.fastPower,"simultaneous Caps and D");
+   quick.Hot(First);
+   Require(quick.lit&&quick.pending.Count==1,"fast press cannot fire twice");
+   quick.fastPower=false;quick.Hot(First);
+   Require(!quick.lit,"next distinct D still toggles");
+   quick.timer.Stop();
    var t=new Tray(true);t.cfg.Osd=false;t.online=t.busy=t.lit=t.chord=true;
    t.br=42;t.ct=3900;t.PaintState();
    t.FireSlot(0,false);Require(!t.lit&&t.hold.Action<0,"held D is a single toggle");
@@ -269,6 +284,7 @@ partial class Tray{
    string tmp=Path.GetTempFileName();
    try{
      CheckPro();CheckFirstGen();var t=new Tray(true);t.history=new Health(false,tmp);
+     Require(t.PowerWindow()==45000,"logon waits for network");
      Require(t.EnabledSlot(9)&&t.EnabledSlot(10)&&t.Letter(9)==81&&t.Letter(10)==87,"Q W aliases");
      Require(t.Letter(4)==90&&t.Letter(3)==88,"Z X retained");
      t.online=true;t.ct=4000;t.chord=true;t.reserved[9]=t.reserved[10]=true;
@@ -277,6 +293,7 @@ partial class Tray{
      t.timer.Stop();t.hold.Stop();t.online=t.chord=t.used=t.reserved[9]=t.reserved[10]=false;t.pending.Clear();
      Require(Enumerable.Range(1,8).Select(DelaySeconds).SequenceEqual(new[]{1,2,5,10,15,30,30,30}),"retry schedule");
      await t.Sample(0);Require(t.online&&t.br==64&&Lamp.writes==0,"read-only start");
+     Require(t.PowerWindow()==15000,"normal timeout after first connection");
      t.pending[2]=30;t.Changed(true);await t.Sample(1);Require(!t.online&&t.pending.Count==0&&t.phase=="Поиск лампы","loss drops queued writes");
      await t.Sample(2);Require(!t.online&&t.phase=="Получение IP-адреса","missing DHCP");
      await t.Sample(3);Require(t.online&&Mi.Local=="10.10.1.3"&&Lamp.writes==0,"new local address");
@@ -319,7 +336,33 @@ partial class Tray{
      await t.Sample(0);
      Require(Yeelight.called&&t.online,"TCP retry even if UDP discovery is blocked");
      RouterStatus.blocked=false;
+     int prior=Lamp.writes;
+     t.online=false;t.fail=4;RouterStatus.result="192.168.1.82";
+     Require(t.PowerWindow()==45000,"reboot wait after first successful connection");
+     await t.Sample(4);
+     Require(!t.online&&t.cfg.Host=="192.168.1.70"&&t.timer.Interval.TotalMilliseconds<=3000,"unverified DHCP address not persisted");
+     await t.Sample(0);
+     Require(t.online&&t.cfg.Host==RouterStatus.result&&Lamp.writes==prior,"reacquire changed IP without writing lamp");
+     RouterStatus.result="";
+     Require(LanPhase(true,true,false).Contains("LAN закрыт")&&LanPhase(true,false,false).Contains("нет ответа"),"distinguish refusal and timeout");
+     Require(LanPhase(true,true,true).Contains("нет доступа")&&LanPhase(false,true,true)=="Лампа недоступна","distinguish missing access from missing lamp");
+     t.online=false;t.fail=6;t.PaintState();
+     Require(t.power.IsEnabled&&t.powerMark.Text=="\uE72C"&&!t.bs.IsEnabled&&!t.ts.IsEnabled,"offline retry button replaces power");
+     t.power.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     Require(t.manual&&t.fail==6&&!t.WaitingPower()&&t.pending.Count==0,"retry keeps recovery threshold and sends no toggle");
+     await t.Sample(0);
+     Require(t.online&&t.powerMark.Text=="\uE7E8"&&t.bs.IsEnabled,"power restored after confirmed read");
      Lamp.mockPower=false;Lamp.sent.Clear();
+     var boot=new Tray(true);boot.cfg.Osd=false;boot.history=new Health(false,tmp);
+     boot.chord=boot.reserved[0]=true;
+     boot.FirstPower(true,false);boot.timer.Stop();boot.Hot(First);
+     Require(boot.WaitingPower()&&boot.powerUntil>=45000,"fast offline press queued once at logon");
+     int startWrites=Lamp.writes;
+     await boot.Sample(2);await boot.Sample(4);
+     Require(boot.WaitingPower()&&Lamp.writes==startWrites,"hold through DHCP and timeout");
+     await boot.Sample(0);await boot.Sample(0);await boot.Sample(0);
+     Require(Lamp.writes==startWrites+1&&Equals(Lamp.sent[1],true)&&!boot.WaitingPower(),"cold start sends exactly one absolute on");
+     Lamp.sent.Clear();
      t.online=false;t.Trigger(0);t.timer.Stop();
      Require(t.manual&&t.WaitingPower(),"Caps D requests reconnect");
      await t.Sample(4);Require(t.WaitingPower()&&Lamp.sent.Count==0,"retain only power through timeout");
@@ -370,8 +413,17 @@ partial class Tray{
 
 
 
-static class RouterStatus{public static string Discover(string local){if(blocked)throw new SocketException(10013);return "";}public static bool blocked;public static int Check(){return 2;}}
-static class Yeelight{public static object[] Peer(string ip,int p,object v){return Lamp.State(p,v);} public static bool called;public static object[] State(int p=0,object val=null,int fade=0){called=true;return Lamp.State(p,val);}}
+static class RouterStatus{public static void BackupDialog(bool en){}public static int CheckBackup(){return 2;}public static string result="";public static string Discover(string local,string known=null){if(blocked)throw new SocketException(10013);return result;}public static bool blocked;public static int Check(){return 2;}}
+static class Yeelight{
+ public static bool? PreviousPower(){throw new InvalidOperationException();}
+ public static void RememberPower(bool on){throw new InvalidOperationException();}
+ public static bool QuickProbe(int failures,bool refused,bool seen){return false;}
+ public static object[] GuardedRead(bool off,Func<bool> valid){throw new InvalidOperationException();}public static object[] Peer(string ip,int p,object v){return Lamp.State(p,v);} public static bool called;public static object[] State(int p=0,object val=null,int fade=0){called=true;return Lamp.State(p,val);}}
 
 
-internal class LanRecovery{internal string Result="";internal object[] Read(bool e,int f,bool d,Func<bool> valid){return Yeelight.State();}}
+internal class PortUnavailable:Exception{}
+internal class LanRecovery{internal string Result="";internal bool Found,Refused,AuthUnavailable;
+ internal bool Backup {get{return false;}}
+ internal object[] BackupState(int p,object v){throw new InvalidOperationException();}
+ internal void ResetStatus(){Found=Refused=AuthUnavailable=false;}
+ internal object[] Read(bool e,int f,bool d,Func<bool> valid,Func<object[]> primary=null){return Yeelight.State();}}

@@ -13,6 +13,7 @@ partial class Tray{
  readonly Stopwatch ticks=Stopwatch.StartNew();
  readonly bool[] reserved=new bool[11+Commands.Length];
  bool chord,used,paused,oldLock,except;
+ bool powerWasDown,fastPower;
  readonly HoldRepeat hold=new HoldRepeat();
 
  [DllImport("user32")]static extern short GetKeyState(int key);
@@ -46,19 +47,31 @@ partial class Tray{
  oldLock=Locked();
  capsTimer.Tick+=delegate{PollCaps();};
  }
+ // Registration can miss D when both keys land in the same polling interval.
+ // Never take a movement key already held before Caps, or a modified shortcut.
+ void FirstPower(bool down,bool modified){
+   if(!down||powerWasDown||modified||!chord||!reserved[0]||paused||quitting)return;
+   fastPower=true;
+   FireSlot(0,false);
+ }
  void StartChord(){
  chord=true;used=false;except=Excluded();recorded=false;downAt=ticks.ElapsedMilliseconds;WatchCaps(true);
  string conflict="";
+ bool early=false;
  for(int i=0;i<reserved.Length;i++){
  if(except&&(!cfg.KeepPower||i!=0))continue;
  if(!EnabledSlot(i))continue;
  int key=Letter(i);
- if(Down(key))continue;
+ if(Down(key)){
+   if(i!=0||powerWasDown)continue;
+   early=true;
+ }
  reserved[i]=RegisterHotKey(hwnd,First+i,0x4000,key);
  if(cfg.Precise&&(i==1||i==2||i==3||i==4||i==9||i==10))
    shifted[i]=RegisterHotKey(hwnd,ShiftFirst+i,0x4004,key);
  if(!reserved[i])conflict+=" "+(char)key;
  }
+ if(early)FirstPower(true,Down(16)||Down(17)||Down(18)||Down(91)||Down(92));
  if(conflict!="")NotifyLight(L("Заняты клавиши")+conflict,true);
  }
  void EndChord(bool restore){
@@ -66,7 +79,7 @@ partial class Tray{
  bool swap=Tap(restore&&chord&&!used&&!except&&!paused,downAt,ticks.ElapsedMilliseconds);
  for(int i=0;i<shifted.Length;i++)if(shifted[i]){UnregisterHotKey(hwnd,ShiftFirst+i);shifted[i]=false;}
  for(int i=0;i<reserved.Length;i++)if(reserved[i]){UnregisterHotKey(hwnd,First+i);reserved[i]=false;}
- chord=false;hold.Stop();groupEnd=0;
+ chord=false;fastPower=false;hold.Stop();groupEnd=0;
  if(osd!=null&&osd.IsVisible){hideOsd.Stop();hideOsd.Start();}
  if(swap)Alternate();
  if(restore&&used&&cfg.RestoreLock&&!Down(CapsVK)&&Locked()!=oldLock){
@@ -79,10 +92,12 @@ partial class Tray{
  void PollCaps(){
  if(!Down(CapsVK)){
  if(chord)EndChord(true);
+ powerWasDown=EnabledSlot(0)&&Down(Letter(0));
  oldLock=Locked();return;
  }
  if(options!=null&&options.IsActive||paused||quitting)return;
  if(!chord)StartChord();
+ if(fastPower&&!Down(Letter(0)))fastPower=false;
  int repeating=hold.Action;
  if(repeating<1)return;
  if(!Down(Letter(repeatSlot))){hold.Stop();return;}
@@ -110,6 +125,7 @@ partial class Tray{
  }
  int i=id-First;
  if(i>=0&&i<reserved.Length&&chord&&reserved[i]){
+ if(i==0&&fastPower)return;
  FireSlot(i,false);return;
  }
  i=id-81;

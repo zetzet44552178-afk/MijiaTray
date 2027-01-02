@@ -96,17 +96,24 @@ partial class Tray {
  DispatcherTimer detailsTimer;
  static readonly int[] schedule={1,2,5,10,15,30};
  static int DelaySeconds(int failures){return schedule[Limit(failures-1,0,5)];}
+ static string LanPhase(bool found,bool refused,bool auth){
+   if(!found)return L("Лампа недоступна");
+   if(auth)return L("Лампа найдена · нет доступа");
+   return L(refused?"Лампа найдена · LAN закрыт":"Лампа найдена · нет ответа LAN");
+ }
  static string Fault(Exception e){
+   if(e is PortUnavailable)return L(e.Message);
    var se=e as SocketException;
    if(se!=null)return se.SocketErrorCode==SocketError.TimedOut?L("Нет ответа miIO"):L("Сеть · ")+se.SocketErrorCode;
    return e.GetType()==typeof(Exception)&&e.Message.Length<105&&!e.Message.Contains("{")?e.Message:L("Ошибка miIO · ")+e.GetType().Name;
  }
  void ResumeLink(){
+   if(!test&&!quitting)KeysInstall();
      ResetSession();
    powerOwner=null;epoch++;hold.Stop();pending.Clear();online=false;refreshModel=true;
    phase=cfg.YeelightLan?L("Поиск в локальной сети"):L("Восстановление miIO");reason=L("Возобновление работы");
    history.Since=DateTime.MinValue;
-   PaintState();IconUpdate();Later(900);
+   PaintState();IconUpdate();Later(cfg.YeelightLan&&cfg.StopFlows?150:900);
  }
  void Changed(bool drop){
    if(quitting)return;
@@ -120,7 +127,7 @@ partial class Tray {
  }
  void Recheck(bool join){
    if(busy){refresh=true;manual|=join;refreshModel=true;return;}
-   manual=join;refreshModel=true;fail=0;Later(1);
+   manual=join;refreshModel=true;if(!cfg.YeelightLan)fail=0;Later(1);
  }
  static string Elapsed(DateTime since){
    if(since==DateTime.MinValue)return "—";
@@ -134,7 +141,7 @@ partial class Tray {
    details.Text=L("Лампа   ")+cfg.Host+L("   ·   ПК   ")+(Wifi.Address==""?"—":Wifi.Address)+
      L("\nСигнал   ")+(Wifi.Quality<0?"—":Wifi.Quality+"%")+L("   ·   Ответ   ")+(history.LastMs<0?"—":history.LastMs+L(" мс"))+
      L("\nПоследний ответ   ")+last+L("\nНа связи   ")+Elapsed(history.Since)+
-     (cfg.YeelightLan?"\nYeelight LAN   ·   TCP 55443":L("\nАвтовозврат Wi-Fi   ")+(cfg.Reconnect?L("включён"):L("выключен")))+
+     (cfg.YeelightLan?(recovery.Backup?"\nmiIO   ·   UDP 54321":"\nYeelight LAN   ·   TCP 55443"):L("\nАвтовозврат Wi-Fi   ")+(cfg.Reconnect?L("включён"):L("выключен")))+
      (!online&&!busy&&wait>0?L("   ·   повтор через ")+wait+L(" с"):"")+
      L("\nПоследний сбой   ")+history.LastError+
      L("\nВосстановление   ")+(history.LastRecovery<0?"—":history.LastRecovery+L(" с"))+
@@ -151,6 +158,11 @@ partial class Tray {
    buttons.Children.Add(Btn(L("Открыть журнал"),()=>{
      try{if(File.Exists(history.PathName))Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"notepad.exe"),"\""+history.PathName+"\""){UseShellExecute=false});}
      catch{connection.Text=L("Журнал рядом с программой · connection.tsv");}
+   }));
+   if(cfg.YeelightLan)buttons.Children.Add(Btn(englishUI?"Check miIO backup":"Резерв miIO",()=>{
+     if(test)return;
+     try{Process.Start(new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath,englishUI?"--backup-en":"--backup"){UseShellExecute=false});}
+     catch{details.Text=englishUI?"Could not start check":"Проверка не запустилась";}
    }));
    foreach(Button b in buttons.Children)b.Margin=new Thickness(2);
    pages.Children.Add(buttons);DisplayHealth();

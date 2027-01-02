@@ -98,7 +98,7 @@ partial class Tray {
  root=new StackPanel{Margin=new Thickness(20,19,20,19)};
  Content=new Border{Child=root,Background=baseBg,CornerRadius=new CornerRadius(14)};
  var head=new DockPanel();root.Children.Add(head);
- power=Btn("",()=>ActionKey(0),L("Питание"));power.Width=52;power.Height=48;powerMark=Glyph("\uE7E8",22,ink);power.Content=powerMark;Right(head,power);
+ power=Btn("",()=>{if(online)ActionKey(0);else Recheck(true);},L("Питание"));power.Width=52;power.Height=48;powerMark=Glyph("\uE7E8",22,ink);power.Content=powerMark;Right(head,power);
  pin=Btn(Glyph("\uE718",16,pinned?accent:sub),Pin,L("Закрепить"));pin.Width=31;pin.Background=Brushes.Transparent;Right(head,pin);
  var gear=Btn(Glyph("\uE713",18,sub),Settings,L("Настройки"));gear.Width=35;gear.Background=Brushes.Transparent;gear.Margin=new Thickness(0,0,6,0);Right(head,gear);
  var title=new StackPanel();title.Children.Add(Text("Mijia Light Bar 1S",18,ink,true));
@@ -133,14 +133,16 @@ partial class Tray {
    recall.Content=cfg.LastB>0?L("Мой свет    ·    ")+cfg.LastB+" %    "+cfg.LastT+L(" К"):L("Мой свет    ·    настройте свет вручную");
  }
  loading=true;
- status.Text=online?(lit?(cfg.YeelightLan?L("В сети  ·  Yeelight LAN"):L("Подключено")):L("В сети  ·  свет выключен")):phase;status.ToolTip=reason;
+ status.Text=online?(lit?(cfg.YeelightLan?(recovery.Backup?L("В сети  ·  резерв miIO"):L("В сети  ·  Yeelight LAN")):L("Подключено")):L("В сети  ·  свет выключен")):phase;status.ToolTip=reason;
  dot.Foreground=online?C(dark?"#79DBAA":"#087452"):Brushes.Salmon;
  power.Background=online&&lit?C("#FFC367"):card;powerMark.Foreground=online&&lit?Brushes.Black:ink;
  beam.Background=!online||!lit?card:ct<3500?C("#FFAE58"):ct<4500?C("#FFDB9A"):ct<5300?C("#FFF4DF"):C("#A5D6FF");
  beam.Opacity=online&&lit?.2+.008*br:1;
  bv.Text=online?br+" %":"—";tv.Text=online?ct.ToString("0")+L(" К"):"—";
  bs.Value=br;ts.Value=ct;
- foreach(UIElement x in new UIElement[]{bs,ts,power,modes}){x.IsEnabled=online;x.Opacity=online?1:.45;}
+ foreach(UIElement x in new UIElement[]{bs,ts,modes}){x.IsEnabled=online;x.Opacity=online?1:.45;}
+ powerMark.Text=online?"\uE7E8":"\uE72C";
+ power.ToolTip=online?L("Питание"):L("Переподключить");
  Button current=null;foreach(Button b in modes.Children){var p=(Preset)b.Tag;if(lit&&p.B==br&&p.T==ct)current=b;}if(current!=activeMode){if(activeMode!=null)activeMode.Background=card;if(current!=null)current.Background=C(dark?"#634C32":"#FFE2AE");activeMode=current;}
  if(connection!=null)connection.Text=online?L("Подключено · ")+br+" % · "+ct+L(" К"):phase+" · "+reason;
  PaintTools();loading=false;

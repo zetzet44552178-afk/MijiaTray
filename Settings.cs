@@ -11,6 +11,43 @@ partial class Tray {
  Window options;
  TextBlock connection;
  const string run=@"Software\Microsoft\Windows\CurrentVersion\Run";
+ static string AppPath {get{return System.Windows.Forms.Application.ExecutablePath;}}
+ static bool RunMatches(){
+   try{return string.Equals(Convert.ToString(Registry.GetValue(@"HKEY_CURRENT_USER\"+run,"MijiaTray",null)).Trim('"'),AppPath,StringComparison.OrdinalIgnoreCase);}
+   catch(System.Security.SecurityException){return false;}
+   catch(UnauthorizedAccessException){return false;}
+ }
+ // Only manage this user's early logon task if it targets this exact portable copy.
+ static object LogonTask(){
+   try{
+     dynamic svc=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
+     svc.Connect();
+     string sid=System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+     dynamic task=svc.GetFolder(@"\").GetTask("MijiaTray-Logon-"+sid);
+     dynamic d=task.Definition;
+     if(d.Actions.Count!=1||d.Actions.Item(1).Type!=0||d.Principal.RunLevel!=0||
+        d.Principal.LogonType!=3||d.Triggers.Count!=1||d.Triggers.Item(1).Type!=9||
+        !string.Equals((string)d.Actions.Item(1).Path,AppPath,StringComparison.OrdinalIgnoreCase)||
+        !string.IsNullOrEmpty((string)d.Actions.Item(1).Arguments))return null;
+     return task;
+   }catch(System.Runtime.InteropServices.COMException){return null;}
+    catch(UnauthorizedAccessException){return null;}
+    catch(ArgumentNullException){return null;}
+    catch(Microsoft.CSharp.RuntimeBinder.RuntimeBinderException){return null;}
+ }
+ static bool EarlyEnabled(){
+   dynamic task=LogonTask();
+   return task!=null&&(bool)task.Enabled;
+ }
+ static void ChangeStartup(bool enable){
+   dynamic task=LogonTask();
+   if(task!=null)task.Enabled=enable;
+   if(task==null&&enable){
+     using(var k=Registry.CurrentUser.CreateSubKey(run))k.SetValue("MijiaTray","\""+AppPath+"\"");
+   }else if(RunMatches()){
+     using(var k=Registry.CurrentUser.OpenSubKey(run,true))k.DeleteValue("MijiaTray",false);
+   }
+ }
  static string KeyName(int k){
  return k==0?L("Назначить"):((k&CapsFlag)!=0?"Caps + ":"")+((k&512)!=0?"Ctrl + ":"")+((k&256)!=0?"Alt + ":"")+((k&1024)!=0?"Shift + ":"")+KeyInterop.KeyFromVirtualKey(k&255);
  }
@@ -57,7 +94,7 @@ partial class Tray {
  heading(L("Основные"));var english=toggle("English interface",c.English);
  var theme=new ComboBox{ItemsSource=new[]{L("Системная"),L("Тёмная"),L("Светлая")},SelectedIndex=c.Theme,VerticalContentAlignment=VerticalAlignment.Center};
 
- bool start=false;try{start=string.Equals(Convert.ToString(Registry.GetValue(@"HKEY_CURRENT_USER\"+run,"MijiaTray",null)).Trim('"'),System.Windows.Forms.Application.ExecutablePath,StringComparison.OrdinalIgnoreCase);}catch(System.Security.SecurityException){}
+ bool start=!test&&(RunMatches()||EarlyEnabled());
  var auto=new CheckBox{IsChecked=start,VerticalContentAlignment=VerticalAlignment.Center};field(L("Запускать с Windows"),auto);
  heading(L("Перенос настроек"));
  var tip=Text(L("Профили, оформление и сочетания. Без адресов, токенов и правил запуска. Экспортируются сохранённые значения."),13,sub);
@@ -199,6 +236,9 @@ partial class Tray {
     L("Сначала подключитесь к Wi-Fi лампы yeelink-light-lamp22. Для работы через роутер выйдите из Mijia Tray и откройте RouterSetup.exe в папке программы."),12,sub);
  hint.TextWrapping=TextWrapping.Wrap;pages.Children.Add(hint);
  var recover=option(L("Восстановление LAN через miIO"),c.AutoRestoreLan);recover.IsEnabled=c.YeelightLan;
+ var flowGuard=option(c.English?"Stop light effects (Yeelight LAN)":"Защита от мигания (Yeelight LAN)",c.StopFlows);
+ flowGuard.IsEnabled=c.YeelightLan;
+ flowGuard.ToolTip=c.English?"Stops active effects, including those from other apps. Remembers if the light was off across restarts. Requires an awake PC and a LAN connection.":"Останавливает эффекты, в том числе из других приложений. Помнит после перезапуска, был ли выключен свет. Работает только при активном ПК и связи с лампой.";
  var reconnect=new CheckBox{IsChecked=c.Reconnect,VerticalContentAlignment=VerticalAlignment.Center,ToolTip=L("Только если Wi-Fi свободен и профиль лампы сохранён")};field(L("Возвращать Wi-Fi лампы"),reconnect);reconnect.IsEnabled=!c.YeelightLan;
  connection=Text("",13,sub);connection.TextWrapping=TextWrapping.Wrap;pages.Children.Add(connection);PaintState();
  var host=input(c.Host);var local=input(c.Local);field(L("IP лампы"),host);field(L("Локальный IP компьютера"),local);
@@ -296,13 +336,12 @@ partial class Tray {
  c.Remember=memory.IsChecked==true;
  c.LastB=c.Remember?cfg.LastB:0;c.LastT=c.Remember?cfg.LastT:0;
  if(!int.TryParse(minutes.Text,out c.IdleMinutes)||c.IdleMinutes<10||c.IdleMinutes>720)throw new Exception(L("Укажите длительность AFK от 10 до 720 минут."));
- c.Position=pos.SelectedIndex;c.HideGame=hideGame.IsChecked==true;c.Automation=automate.IsChecked==true;c.AutoRestoreLan=recover.IsChecked==true;Validate(c);
+ c.Position=pos.SelectedIndex;c.HideGame=hideGame.IsChecked==true;c.Automation=automate.IsChecked==true;c.AutoRestoreLan=recover.IsChecked==true;c.StopFlows=flowGuard.IsChecked==true;Validate(c);
  var old=cfg;cfg=c;string error=KeysInstall();
  if(error!=""){cfg=old;KeysInstall();throw new Exception(L("Сочетание занято.")+error);}
  try{
  SaveConfig(c);
- if(auto.IsChecked!=start)using(var k=Registry.CurrentUser.CreateSubKey(run)){
- if(auto.IsChecked==true)k.SetValue("MijiaTray","\""+System.Windows.Forms.Application.ExecutablePath+"\"");else k.DeleteValue("MijiaTray",false);}
+ if(auto.IsChecked!=start)ChangeStartup(auto.IsChecked==true);
  }catch{cfg=old;KeysInstall();throw;}
  if(old.Host!=cfg.Host||old.Local!=cfg.Local)ResetSession();win.Close();SetupRules();online=false;Build();Backdrop();Later(1);
  }catch(Exception e){warning.Text=e.Message;}

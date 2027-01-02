@@ -26,6 +26,13 @@ partial class Tray:Window {
  Config powerOwner;
  long powerUntil;
  bool? powerGoal;
+ bool connectedOnce;
+ bool? lastSteadyPower;
+ bool fastProbe;
+ int PowerWindow(){
+   // Allow time for a lamp to rejoin Wi-Fi and renew its DHCP lease.
+   return !online&&(cfg.YeelightLan||!connectedOnce&&ticks.ElapsedMilliseconds<60000)?45000:15000;
+ }
  bool WaitingPower(){
    if(quitting||powerOwner!=cfg||ticks.ElapsedMilliseconds>=powerUntil)powerOwner=null;
    return powerOwner!=null;
@@ -34,7 +41,7 @@ partial class Tray:Window {
  if(i==0&&!quitting){
    if(!online&&WaitingPower())return;
    if(!online)Manual();
-   powerOwner=cfg;powerUntil=ticks.ElapsedMilliseconds+15000;
+   powerOwner=cfg;powerUntil=ticks.ElapsedMilliseconds+PowerWindow();
    powerGoal=online?(bool?)!lit:null;
    if(!online){Recheck(true);return;}
  }
@@ -77,6 +84,9 @@ partial class Tray:Window {
    int transition=fadeNext>0?fadeNext:pending.ContainsKey(1)?cfg.Fade:0;fadeNext=0;
    var batch=pending;pending=new Dictionary<int,object>();
    var current=cfg;
+   bool quick=fastProbe&&current.YeelightLan&&current.StopFlows&&!manual;
+   fastProbe=false;
+   bool wasOff=lastSteadyPower==false;
    string target=current.Host;bool discovered=false;recovery.Result="";
    int generation=epoch;
    bool requested=manual, verify=!online||refreshModel||manual;
@@ -84,13 +94,17 @@ partial class Tray:Window {
    int ms=-1;
    Mi.Timeouts=0;
    string previous=Mi.Local;
-   if(!online){phase=current.YeelightLan?"Поиск в локальной сети":"Поиск лампы";PaintState();}
+   if(!online&&(!current.YeelightLan||fail==0)){
+     phase=L(current.YeelightLan?"Поиск в локальной сети":"Поиск лампы");PaintState();
+   }
+   recovery.ResetStatus();
    try{
      var s=await Task.Run(()=>{
        if(requested)Wifi.Force();
-       if(target!="10.10.1.1"&&verify&&batch.Count==0&&(fail>=2||reconnectPower&&requested)){
+       if(target!="10.10.1.1"&&verify&&batch.Count==0&&(fail>=1||requested)&&
+          !(quick&&LanStore.CachedAddress(target)==target)){
          string address="";
-         try{address=current.YeelightLan?RouterStatus.Discover(LanStore.Ethernet()):LanStore.CachedAddress();}
+         try{address=current.YeelightLan?RouterStatus.Discover(LanStore.Ethernet(),target):LanStore.CachedAddress();}
          catch(System.Net.Sockets.SocketException){if(!current.YeelightLan)throw;} // TCP can still work without UDP discovery.
          discovered=current.YeelightLan&&address!="";if(address!=""&&address!=target)target=address;
        }
@@ -113,9 +127,18 @@ partial class Tray:Window {
        foreach(int p in new[]{1,2,3}){
          if(!batch.ContainsKey(p))continue;
          if(System.Threading.Volatile.Read(ref epoch)!=generation)throw new Exception("Сеть изменилась");
-         state=current.YeelightLan&&target!="10.10.1.1"?Yeelight.State(p,batch[p],transition):Lamp.State(p,batch[p]);
+         if(current.YeelightLan&&target!="10.10.1.1"){
+           state=current.AutoRestoreLan&&recovery.Backup?recovery.BackupState(p,batch[p]):Yeelight.State(p,batch[p],transition);
+         }else state=Lamp.State(p,batch[p]);
        }
-       if(state==null)state=current.YeelightLan&&target!="10.10.1.1"?recovery.Read(current.AutoRestoreLan,fail,discovered,()=>!quitting&&generation==System.Threading.Volatile.Read(ref epoch)&&current==cfg):Lamp.State();
+       if(state==null){
+         if(current.YeelightLan&&target!="10.10.1.1"){
+           Func<bool> valid=()=>!quitting&&generation==System.Threading.Volatile.Read(ref epoch)&&current==cfg;
+           Func<object[]> primary=null;
+           if(!test&&current.StopFlows)primary=()=>Yeelight.GuardedRead(wasOff,valid);
+           state=recovery.Read(current.AutoRestoreLan,fail,discovered,valid,primary);
+         }else state=Lamp.State();
+       }
        ms=(int)watch.ElapsedMilliseconds;
        return state;
      });
@@ -123,8 +146,12 @@ partial class Tray:Window {
      if(target!=current.Host||current.Local!=Mi.Local){current.Host=target;current.Local=Mi.Local;
        if(!test)try{SaveConfig(current);}catch(IOException){}catch(UnauthorizedAccessException){}
      }
-     Wifi.Result(true);online=true;fail=0;reason="";phase="Подключено";
-     history.Mark(true,Wifi.Associated,false,ms,Mi.Timeouts,(batch.Count==0?"Проверка":"Команда")+(current.YeelightLan?" · Yeelight LAN"+recovery.Result:""));
+     Wifi.Result(true);connectedOnce=online=true;fail=0;reason="";phase="Подключено";
+     if(!test&&current.YeelightLan&&target!="10.10.1.1"&&lastSteadyPower!=(bool)s[1])
+       Yeelight.RememberPower((bool)s[1]);
+     lastSteadyPower=(bool)s[1];
+     string operation=object.Equals(s[0],true)?"Защита · эффект остановлен":batch.Count==0?"Проверка":"Команда";
+     history.Mark(true,Wifi.Associated,false,ms,Mi.Timeouts,operation+(current.YeelightLan?(recovery.Backup?" · резерв miIO":" · Yeelight LAN"+recovery.Result):""));
      TraceTray("lamp "+s[1]+" "+s[2]+" "+s[3]);
      if(!pending.ContainsKey(1))lit=(bool)s[1];
      if(!pending.ContainsKey(2))br=(int)s[2];
@@ -152,7 +179,9 @@ partial class Tray:Window {
      afterOff=false;rememberPending=false;Wifi.Result(false);Mi.Reset();online=false;fail++;pending.Clear();hold.Stop();Array.Clear(wheelRemainder,0,wheelRemainder.Length);
      if(WaitingPower()&&!reconnectPower){manual=true;refresh=true;}
      Stat(false);reason=Fault(e);
-     phase=current.YeelightLan?"Лампа недоступна":Wifi.Status=="Восстановление miIO"?"Лампа недоступна":Wifi.Status;
+     fastProbe=current.YeelightLan&&current.StopFlows&&e is PortUnavailable&&
+       Yeelight.QuickProbe(fail,recovery.Refused,connectedOnce);
+     phase=current.YeelightLan?LanPhase(recovery.Found,recovery.Refused,recovery.AuthUnavailable):Wifi.Status=="Восстановление miIO"?"Лампа недоступна":Wifi.Status;
      if(reason=="Wi-Fi занят другой сетью")phase="Wi-Fi занят";
      history.Mark(false,Wifi.Associated,Wifi.NoWifi,-1,Mi.Timeouts,reason);
    }finally{
@@ -162,6 +191,12 @@ partial class Tray:Window {
        PaintState();IconUpdate();
        int delay=refresh||pending.Count>0||current!=cfg?1:!online?(WaitingPower()?1000:DelaySeconds(fail)*1000):
          (IsVisible||options!=null||Wifi.Quality>=0&&Wifi.Quality<55?15000:20000);
+       if(online&&current.YeelightLan&&current.StopFlows&&!recovery.Backup)delay=Math.Min(delay,4000);
+       if(!online&&current.YeelightLan){
+         if(fastProbe)delay=Math.Min(delay,450);
+         if(fail<=10)delay=Math.Min(delay,3000);
+         else if(recovery.Found)delay=Math.Min(delay,IsVisible?5000:15000);
+       }
        retryAt=DateTime.UtcNow.AddMilliseconds(delay);
        Later(delay);DisplayHealth();
      }
@@ -172,6 +207,7 @@ partial class Tray:Window {
  Tray(bool testing){
  test=testing;
  if(!test)cfg=LoadConfig();
+ if(!test&&cfg.YeelightLan)lastSteadyPower=Yeelight.PreviousPower();
  bool migrate=!cfg.HasReading;Upgrade(cfg);
  if(!test&&migrate&&File.Exists(file))try{ReadConfig(file);SaveConfig(cfg);}catch{}
  WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;ShowInTaskbar=false;
@@ -208,6 +244,9 @@ partial class Tray:Window {
  Later(5);
  }
  [STAThread]static void Main(string[] args){
+ if(args.Length==1&&args[0]=="--check-backup"){Environment.ExitCode=RouterStatus.CheckBackup();return;}
+ if(args.Length==1&&(args[0]=="--backup"||args[0]=="--backup-en")){RouterStatus.BackupDialog(args[0]=="--backup-en");return;}
+ if(args.Length==1&&args[0]=="--check-startup"){Environment.ExitCode=EarlyEnabled()?0:RunMatches()?1:2;return;}
  if(args.Length==1 && args[0]=="--validate-config"){try{var check=ReadConfig(file);Upgrade(check);Validate(check);Environment.ExitCode=check.YeelightLan?0:2;}catch{Environment.ExitCode=3;}return;}
  if(args.Length==1 && args[0]=="--check-lan"){Environment.ExitCode=RouterStatus.Check();return;}
  var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};

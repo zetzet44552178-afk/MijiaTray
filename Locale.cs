@@ -6,6 +6,12 @@ partial class Tray{
    string v;return lang.TryGetValue(key,out v)?v:key;
  }
  static readonly Dictionary<string,string> lang=new Dictionary<string,string>{
+ {"В сети  ·  резерв miIO","Online · miIO backup"},
+ {"Лампа найдена · нет доступа","Lamp found · no access"},
+ {"Лампа найдена · LAN закрыт","Lamp found · LAN closed"},
+ {"Лампа найдена · нет ответа LAN","Lamp found · no LAN reply"},
+ {"Yeelight LAN · порт 55443 закрыт","Yeelight LAN · port 55443 closed"},
+ {"Yeelight LAN · нет ответа TCP 55443","Yeelight LAN · no reply on TCP 55443"},
  {"Назначить","Assign"},
  {"Mijia Tray  ·  Настройки","Mijia Tray · Settings"},
  {"Основные","General"},

@@ -82,7 +82,7 @@ partial class Tray {
  restart=RegisterWindowMessage("TaskbarCreated");
  note=new Notify{size=Marshal.SizeOf(typeof(Notify)),window=hwnd,id=1,flags=7,message=0x8002};
  hover.Tick+=delegate{if(!OverIcon())Watch(false);};
- InitCaps();IconUpdate();KeysInstall();
+ InitCaps();KeysInstall();IconUpdate();
  }
  void IconUpdate(){
  if(hwnd==IntPtr.Zero||test)return;
@@ -105,6 +105,7 @@ partial class Tray {
  capsTimer.Stop();EndChord(false);
  for(int i=0;i<5;i++)UnregisterHotKey(hwnd,81+i);
  string err="";if(paused)return "";
+ powerWasDown=EnabledSlot(0)&&Down(Letter(0));
  if(cfg.CapsWheel||cfg.DoubleCaps||cfg.Shortcuts||cfg.ProfileKeys||Array.Exists(cfg.Extra,x=>x!=0)||Array.Exists(cfg.Keys,x=>(x&CapsFlag)!=0))capsTimer.Start();
  for(int i=0;i<5;i++){
  int k=cfg.Keys[i];
@@ -113,7 +114,7 @@ partial class Tray {
  return err;
  }
  IntPtr Proc(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled){
- if(msg==restart&&restart!=0){added=false;IconUpdate();}
+ if(msg==restart&&restart!=0){added=false;IconUpdate();if(!chord&&!quitting)KeysInstall();}
  if(msg==0x218&&(l==IntPtr.Zero)&&(w.ToInt64()==18||w.ToInt64()==7)){if(history!=null)ResumeLink();}
  if(msg==0x312)Hot(w.ToInt32());
  if(msg==0x8002){

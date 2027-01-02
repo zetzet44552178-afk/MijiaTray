@@ -1,4 +1,4 @@
-# Mijia Tray 2.0 · Xiaomi Mijia Monitor Light Bar 1S (MJGJD02YL)
+# Mijia Tray 2.0.7 · Xiaomi Mijia Monitor Light Bar 1S (MJGJD02YL)
 
 **Сломался пульт Xiaomi Mijia Monitor Light Bar 1S — что делать?** Если шайба не реагирует, проверьте батарейки и привязку. Если пульт сломан, потерялся или оказался от другой модели, Mijia Tray позволяет управлять лампой из Windows. На совместимой прошивке можно обойтись без Mi Home и китайского аккаунта.
 
@@ -11,7 +11,15 @@
   <img src="light.png" width="46%" alt="Светлая тема панели управления лампой Xiaomi 1S">
 </p>
 
-**Обновление с 1.x.** Выйдите из приложения, сохраните копию папки и распакуйте ZIP поверх неё. Не удаляйте MijiaTray.json и файлы привязки. Сборка без цифровой подписи. Для дополнительных функций Bridge нужен ASP.NET Core Runtime 11 x64.
+**Обновление с предыдущей версии.** Выйдите из приложения, сохраните копию папки и распакуйте ZIP поверх неё. Не удаляйте MijiaTray.json и файлы привязки. Сборка без цифровой подписи. Для дополнительных функций Bridge нужен ASP.NET Core Runtime 11 x64.
+
+## Что изменилось в 2.0.7
+
+При запуске лампа иногда отвечает на поиск раньше, чем готова принимать команды. После тайм-аута miIO программа снова проверяет Yeelight LAN. Если роутер сменил IP, а Windows помнит два адреса лампы, программа проверяет второй адрес и сверяет идентификатор устройства. При смене привязки приложение прекращает использовать прежний резервный канал.
+
+При потере связи **Caps + D** запускает поиск лампы. Программа ждёт до 45 секунд и сверяет питание перед переключением. Если лампа сама начала мигать, включённая по умолчанию [защита от мигания](GUIDE.md) проверит эффект и попытается его остановить. Для этого нужны работающий ПК и доступ по Yeelight LAN.
+
+**Ограничение miIO.** На проверенной MJGJD02YL с прошивкой 20 управление по Yeelight LAN работает. После подключения к роутеру лампа отвечала на обнаружение miIO, но не на запросы с сохранённым токеном. Если после отключения питания лампа закроет TCP 55443, автоматическое восстановление не гарантировано. [Проверка резерва и мастер восстановления](GUIDE.md)
 
 ## Почему я сделал Mijia Tray
 
@@ -159,11 +167,17 @@
 
 Сценарий использует системный компилятор .NET Framework, собирает **MijiaTray.exe** и **RouterSetup.exe**, затем выполняет тесты интерфейса, сочетаний, повторов клавиш, восстановления подключения и локального хранения. Тесты не управляют лампой. Для отдельной сборки используйте `build.cmd` и `wizard.cmd`.
 
-Проверка **Check-LAN.cmd** отдельно обращается к уже настроенной лампе и читает её состояние. На реальном устройстве проверены включение, яркость, температура, ползунки и автовключение с клавиатуры и колёсика. Полный цикл новой версии мастера с заводским сбросом и повторным переходом на роутер не повторялся. Непрерывная работа 24/7 на всех прошивках не гарантируется.
+Проверка **Check-LAN.cmd** отдельно обращается к уже настроенной лампе и читает её состояние. На реальном устройстве проверены включение, яркость, температура, ползунки и автовключение с клавиатуры и колёсика. После сброса тестовую лампу удалось повторно подключить к роутеру через **RestoreLamp.exe**. Непрерывная работа 24/7 на всех прошивках не гарантируется.
 
 <a id="english"></a>
 
-## Mijia Tray 2.0 for Windows
+## Mijia Tray 2.0.7 for Windows
+
+During startup, the lamp may answer discovery before it accepts commands. Mijia Tray rechecks Yeelight LAN after a miIO timeout. If the router changed the lamp’s IP and Windows still has both addresses cached, the app checks the second address and verifies the device ID. A new pairing invalidates the previous fallback session.
+
+**Caps + D** now waits up to 45 seconds for an offline LAN lamp and reads its power state before switching. The optional [light effect guard](GUIDE.en.md) runs while the PC is awake and connected.
+
+**miIO limitation.** Yeelight LAN worked on the tested MJGJD02YL with firmware 20. After Wi-Fi setup, the lamp answered discovery but did not respond to authenticated miIO reads with the saved token. Automatic recovery may fail if the lamp closes TCP 55443 after a power outage.
 
 [English website](https://zetzet44552178-afk.github.io/MijiaTray/en.html) · [Download for Windows x64](https://github.com/zetzet44552178-afk/MijiaTray/releases/latest/download/MijiaTray-win-x64.zip) · [Phone remote and integrations](GUIDE.en.md)
 
